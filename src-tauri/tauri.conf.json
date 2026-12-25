@@ -1,0 +1,41 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "qouffa-aid",
+  "version": "1.0.0",
+  "identifier": "dz.qouffa.aid",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "منظومة تسيير توزيع قفة رمضان",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 1024,
+        "minHeight": 640,
+        "center": true,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "msi"],
+    "category": "Utility",
+    "shortDescription": "منظومة تسيير توزيع قفة رمضان — Ramadan Aid Distribution Manager",
+    "longDescription": "تطبيق مكتبي محلي بالكامل (100% Offline) للجمعيات الخيرية لتنظيم ملفات الأسر المستفيدة، حساب الأولوية، إدارة المواسم، استيراد وتصدير Excel، الطباعة الرسمية A4، والنسخ الاحتياطي المشفر.",
+    "copyright": "© 2026 qouffa-aid",
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.ico"
+    ]
+  }
+}
