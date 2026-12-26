@@ -1,8 +1,9 @@
 <script setup>
-import { reactive, ref, watch, onMounted } from 'vue'
+import { computed, reactive, ref, watch, onMounted } from 'vue'
 import Swal from 'sweetalert2'
 import { invoke } from '@tauri-apps/api/core'
-import { Settings, Save, CalendarRange, ImagePlus, Trash2, Building2 } from 'lucide-vue-next'
+import { Settings, Save, CalendarRange, ImagePlus, Trash2 } from 'lucide-vue-next'
+import defaultAppIcon from '../assets/app-icon.png'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useSeasonsStore } from '../stores/seasonsStore'
 import { useFamiliesStore } from '../stores/familiesStore'
@@ -23,8 +24,18 @@ const form = reactive({
   email: '',
   address: '',
   logo_filename: '',
+  header_lines: '',
   active_season_id: '',
 })
+
+const headerLinesPlaceholder = 'مديرية الشؤون الدينية والأوقاف\nمؤسسة المسجد\nمجلس سبل الخيرات\nفرع مسجد الإخلاص'
+
+const parsedHeaderLines = computed(() =>
+  String(form.header_lines || '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+)
 
 async function loadLogoPreview(filename) {
   logoPreview.value = ''
@@ -43,6 +54,7 @@ function syncFromStore() {
   form.email = settingsStore.settings.email || ''
   form.address = settingsStore.settings.address || ''
   form.logo_filename = settingsStore.settings.logo_filename || ''
+  form.header_lines = settingsStore.settings.header_lines || ''
   form.active_season_id = seasonsStore.activeSeasonId || settingsStore.settings.active_season_id || ''
   loadLogoPreview(form.logo_filename)
 }
@@ -76,6 +88,7 @@ async function handleLogoSaved({ filename, dataUri }) {
     email: form.email.trim(),
     address: form.address.trim(),
     logo_filename: filename,
+    header_lines: form.header_lines.trim(),
     active_season_id: form.active_season_id || null,
   })
 
@@ -108,6 +121,7 @@ async function handleRemoveLogo() {
     email: form.email.trim(),
     address: form.address.trim(),
     logo_filename: '',
+    header_lines: form.header_lines.trim(),
     active_season_id: form.active_season_id || null,
   })
 
@@ -147,6 +161,7 @@ async function handleSave() {
     email: form.email.trim(),
     address: form.address.trim(),
     logo_filename: form.logo_filename,
+    header_lines: form.header_lines.trim(),
     active_season_id: form.active_season_id || null,
   })
 
@@ -199,12 +214,10 @@ async function handleSave() {
           <div class="flex items-center gap-3.5">
             <div class="h-16 w-16 rounded-xl border border-slate-200 bg-white overflow-hidden flex items-center justify-center shadow-sm shrink-0">
               <img
-                v-if="logoPreview"
-                :src="logoPreview"
+                :src="logoPreview || defaultAppIcon"
                 alt="شعار الجمعية"
-                class="h-full w-full object-cover"
+                class="h-full w-full rounded-xl object-cover shadow-sm"
               />
-              <Building2 v-else class="w-7 h-7 text-slate-300" />
             </div>
             <div>
               <p class="text-xs font-bold text-slate-800">شعار الجمعية (WebP 1:1)</p>
@@ -297,6 +310,37 @@ async function handleSave() {
               placeholder="الشارع، البلدية، الولاية"
               class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
             />
+          </div>
+
+          <div class="sm:col-span-2 space-y-2">
+            <label class="block text-xs font-bold text-slate-700">
+              أسطر الترويسة الرسمية للمطبوعات (سطر لكل وصف)
+            </label>
+            <textarea
+              v-model="form.header_lines"
+              rows="4"
+              :placeholder="headerLinesPlaceholder"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 leading-relaxed focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+            ></textarea>
+            <div class="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-2.5">
+              <p class="text-[11px] font-semibold text-slate-500 mb-1.5">
+                معاينة يمين الترويسة عند الطباعة:
+              </p>
+              <div v-if="parsedHeaderLines.length > 0" class="inline-block text-center text-[11px] leading-[1.45] text-slate-900">
+                <p
+                  v-for="(line, index) in parsedHeaderLines"
+                  :key="index"
+                  :style="index === 0 ? 'font-weight: 700; text-decoration: underline;' : ''"
+                >
+                  {{ line }}
+                </p>
+              </div>
+              <div v-else class="text-[11px] leading-[1.45] text-slate-600">
+                <p class="font-bold text-slate-800">{{ form.org_name || 'الجمعية الخيرية' }}</p>
+                <p v-if="form.license_number">رقم الاعتماد: {{ form.license_number }}</p>
+                <p v-if="form.address">{{ form.address }}</p>
+              </div>
+            </div>
           </div>
         </div>
 

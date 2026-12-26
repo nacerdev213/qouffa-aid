@@ -91,3 +91,119 @@ pub fn delete_avatar(app: tauri::AppHandle, filename: String) -> Result<(), Stri
     }
     Ok(())
 }
+
+#[cfg(target_os = "windows")]
+fn detect_image_mime(bytes: &[u8]) -> &'static str {
+    if bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+        "image/png"
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        "image/jpeg"
+    } else if bytes.starts_with(b"BM") {
+        "image/bmp"
+    } else if bytes.starts_with(b"GIF8") {
+        "image/gif"
+    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        "image/webp"
+    } else {
+        "image/jpeg"
+    }
+}
+
+#[tauri::command]
+pub async fn scan_image_from_scanner() -> Result<Option<String>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(|| {
+            use std::os::windows::process::CommandExt;
+            use std::process::Command;
+
+            const CREATE_NO_WINDOW: u32 = 0x08000000;
+            const SCANNER_ERR: &str =
+                "تعذر الاتصال بالماسح الضوئي. تأكد من توصيل الماسح وتثبيت تعريفه.";
+
+            let temp_path = std::env::temp_dir()
+                .join(format!("qouffa_scan_{}.jpg", Uuid::new_v4().simple()));
+
+            let ps_script = r#"
+$ErrorActionPreference = 'Stop'
+$outPath = $env:QOUFFA_SCAN_OUT
+try {
+  $dialog = New-Object -ComObject WIA.CommonDialog
+  $image = $dialog.ShowAcquireImage()
+  if ($null -eq $image) {
+    Write-Output 'CANCELLED'
+    exit 0
+  }
+  if (Test-Path -LiteralPath $outPath) {
+    Remove-Item -LiteralPath $outPath -Force
+  }
+  $image.SaveFile($outPath)
+  Write-Output 'OK'
+} catch {
+  $msg = $_.Exception.Message
+  if ($_.Exception.HResult -eq -2147023673 -or $msg -match 'cancel|0x800704C7') {
+    Write-Output 'CANCELLED'
+    exit 0
+  }
+  Write-Error $msg
+  exit 1
+}
+"#;
+
+            let output = Command::new("powershell")
+                .args([
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-Command",
+                    ps_script,
+                ])
+                .env("QOUFFA_SCAN_OUT", &temp_path)
+                .creation_flags(CREATE_NO_WINDOW)
+                .output();
+
+            let output = match output {
+                Ok(out) => out,
+                Err(_) => {
+                    let _ = fs::remove_file(&temp_path);
+                    return Err(SCANNER_ERR.to_string());
+                }
+            };
+
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            if stdout.trim() == "CANCELLED" {
+                let _ = fs::remove_file(&temp_path);
+                return Ok(None);
+            }
+
+            if !output.status.success() || !temp_path.is_file() {
+                let stderr = String::from_utf8_lossy(&output.stderr).to_lowercase();
+                let _ = fs::remove_file(&temp_path);
+                if stderr.contains("cancel") || stderr.contains("0x800704c7") {
+                    return Ok(None);
+                }
+                return Err(SCANNER_ERR.to_string());
+            }
+
+            let read_res = fs::read(&temp_path);
+            let _ = fs::remove_file(&temp_path);
+
+            let bytes = read_res.map_err(|_| SCANNER_ERR.to_string())?;
+            if bytes.is_empty() {
+                return Err(SCANNER_ERR.to_string());
+            }
+
+            let mime = detect_image_mime(&bytes);
+            let encoded = BASE64_STANDARD.encode(&bytes);
+            Ok(Some(format!("data:{mime};base64,{encoded}")))
+        })
+        .await
+        .map_err(|_| "تعذر الاتصال بالماسح الضوئي. تأكد من توصيل الماسح وتثبيت تعريفه.".to_string())?
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        Err("ميزة الماسح الضوئي المباشر متاحة على نظام Windows فقط.".to_string())
+    }
+}

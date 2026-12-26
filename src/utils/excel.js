@@ -300,54 +300,419 @@ export async function exportFamiliesToExcel(families = [], socialCases = [], sea
   triggerDownload(buffer, `قفة_رمضان_${fileSeason}_${stamp}.xlsx`)
 }
 
+const MAHFEDHA_CASE_REVERSE_MAP = {
+  unemployed: 'بدون دخل',
+  disability: 'إعاقة',
+  chronic: 'مرض مزمن',
+}
+
+function extractMahfedhaStages(notes) {
+  const text = String(notes || '')
+  const primaryMatch = text.match(/(\d+)\s*[إا]بتدائي/)
+  const middleMatch = text.match(/(\d+)\s*متوسط/)
+  const secondaryMatch = text.match(/(\d+)\s*ثانوي/)
+  return {
+    primary: primaryMatch ? Number(primaryMatch[1]) : 0,
+    middle: middleMatch ? Number(middleMatch[1]) : 0,
+    secondary: secondaryMatch ? Number(secondaryMatch[1]) : 0,
+  }
+}
+
+/**
+ * Exports families in a format fully compatible with mahfedha-aid.
+ */
+export async function exportFamiliesForMahfedha(families = [], socialCases = [], seasonName = '') {
+  const workbook = new ExcelJS.Workbook()
+  workbook.creator = 'qouffa-aid'
+  workbook.created = new Date()
+
+  const ws = workbook.addWorksheet('جدول البيانات', {
+    views: [{ rightToLeft: true, state: 'frozen', ySplit: 1 }],
+  })
+
+  const casesById = new Map()
+  for (const c of socialCases) {
+    casesById.set(c.id, c)
+  }
+
+  ws.columns = [
+    { header: 'الرقم', key: 'serial', width: 12 },
+    { header: 'الإسم و اللقب', key: 'full_name', width: 28 },
+    { header: 'الحالة الاجتماعية', key: 'social_case', width: 22 },
+    { header: 'الهاتف', key: 'phone', width: 16 },
+    { header: 'إبتدائي', key: 'primary', width: 12 },
+    { header: 'متوسط', key: 'middle', width: 12 },
+    { header: 'ثانوي', key: 'secondary', width: 12 },
+    { header: 'حالة الاستلام', key: 'status', width: 16 },
+    { header: 'تاريخ وتوقيت الاستلام', key: 'delivered_at', width: 22 },
+  ]
+
+  styleHeaderRow(ws.getRow(1))
+
+  families.forEach((fam, index) => {
+    const firstCaseId = Array.isArray(fam.case_ids) && fam.case_ids.length > 0 ? fam.case_ids[0] : ''
+    const socialCaseLabel = firstCaseId
+      ? MAHFEDHA_CASE_REVERSE_MAP[firstCaseId] || casesById.get(firstCaseId)?.name || ''
+      : ''
+    const stages = extractMahfedhaStages(fam.notes)
+    const phoneStr = fam.phone != null ? String(fam.phone).trim() : ''
+
+    const row = ws.addRow({
+      serial: fam.serial,
+      full_name: fam.full_name || '',
+      social_case: socialCaseLabel,
+      phone: phoneStr,
+      primary: stages.primary,
+      middle: stages.middle,
+      secondary: stages.secondary,
+      status: 'في الانتظار',
+      delivered_at: '',
+    })
+
+    // Ensure phone is saved as plain text to preserve leading zeros
+    row.getCell(4).numFmt = '@'
+
+    row.height = 22
+    const isEven = index % 2 === 1
+    row.eachCell((cell, colNumber) => {
+      cell.font = BODY_FONT
+      cell.border = THIN_BORDER
+      cell.alignment = {
+        vertical: 'middle',
+        horizontal: [1, 4, 5, 6, 7, 8, 9].includes(colNumber) ? 'center' : 'right',
+      }
+      if (isEven) {
+        cell.fill = {
+          type: 'pattern',
+          pattern: 'solid',
+          fgColor: { argb: 'FFF8FAFC' },
+        }
+      }
+    })
+  })
+
+  ws.autoFilter = {
+    from: 'A1',
+    to: 'I1',
+  }
+
+  const buffer = await workbook.xlsx.writeBuffer()
+  const fileSeason = safeFileName(seasonName || 'الموسم')
+  triggerDownload(buffer, `قائمة_المستفيدين_لمحفظة_${fileSeason}.xlsx`)
+}
+
+function normalizeArabic(text) {
+  return String(text || '')
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[إأآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/\s+/g, ' ')
+    .replace(/(^|\s)و\s+/g, '$1و')
+    .replace(/\s+و(?=\s|$)/g, 'و')
+    .trim()
+    .toLowerCase()
+}
+
+export function normalizePhone(val) {
+  if (val == null) return ''
+  let str = ''
+  if (typeof val === 'number' && Number.isFinite(val)) {
+    str = String(Math.trunc(val))
+    if (/^[234567]\d{8}$/.test(str)) {
+      str = '0' + str
+    }
+  } else {
+    str = cellToString(val)
+    if (/^\d+\.0+$/.test(str)) {
+      str = str.replace(/\.0+$/, '')
+    }
+    if (/^[234567]\d{8}$/.test(str)) {
+      str = '0' + str
+    }
+  }
+  return str.trim()
+}
+
+export function normalizeNamePhoneKey(fullName, phone) {
+  const n = normalizeArabic(fullName)
+  const p = String(phone || '').replace(/\D+/g, '')
+  if (!n || !p) return ''
+  return `${n}|${p}`
+}
+
+const SMART_CASE_KEYWORDS = [
+  { id: 'unemployed', patterns: ['بدون دخل', 'لا دخل', 'عاطل', 'بطال', 'بطاله', 'منعدم الدخل'] },
+  { id: 'chronic', patterns: ['مرض مزمن', 'امراض مزمنه', 'مريض مزمن', 'مزمن'] },
+  { id: 'disability', patterns: ['اعاقه', 'معاق', 'ذوو احتياجات', 'ذوي احتياجات', 'احتياجات خاصه'] },
+  { id: 'widow', patterns: ['ارمله', 'ارمل'] },
+  { id: 'orphan', patterns: ['يتيم', 'ايتام'] },
+  { id: 'divorced', patterns: ['مطلقه', 'مطلق'] },
+  { id: 'elderly', patterns: ['كبير سن', 'كبير السن', 'مسن', 'شيخوخه'] },
+]
+
+function parseStageCount(val) {
+  const str = cellToString(val)
+  if (!str) return 0
+  const n = Number(str)
+  if (!Number.isFinite(n) || n <= 0) return 0
+  return Math.floor(n)
+}
+
+export function buildMahfedhaNotes(primary, middle, secondary) {
+  const parts = []
+  if (primary > 0) parts.push(`${primary} ابتدائي`)
+  if (middle > 0) parts.push(`${middle} متوسط`)
+  if (secondary > 0) parts.push(`${secondary} ثانوي`)
+  if (parts.length === 0) return 'مستورد من محفظة'
+  return `مستورد من محفظة — الأبناء: ${parts.join('، ')}`
+}
+
 /**
  * Parses an uploaded .xlsx workbook client-side and validates each row against existing families.
- * Returns { rows, summary: { total, valid, duplicate, invalid } }.
+ * Supports both official qouffa-aid template and mahfedha-aid exports automatically.
+ * Returns { format, rows, unmatchedCases, summary: { total, valid, duplicate, invalid } }.
  */
 export async function parseImportWorkbook(file, existingFamilies = [], socialCases = []) {
   const arrayBuffer = await file.arrayBuffer()
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.load(arrayBuffer)
 
-  const ws = workbook.worksheets[0]
+  const ws =
+    workbook.worksheets.find((sheet) => normalizeArabic(sheet.name).includes('جدول البيانات')) ||
+    workbook.worksheets[0]
   if (!ws) {
     throw new Error('ملف Excel فارغ ولا يحتوي على أي ورقة عمل.')
   }
 
-  // Build existing serial and NID sets
+  // Build existing serial, NID, and name+phone sets
   const existingSerials = new Set()
   const existingNids = new Set()
+  const existingNamePhones = new Set()
   for (const f of existingFamilies) {
     if (f.serial != null) existingSerials.add(Number(f.serial))
     const nid = String(f.nid || '').trim()
     if (nid) existingNids.add(nid)
+    const npKey = normalizeNamePhoneKey(f.full_name, f.phone)
+    if (npKey) existingNamePhones.add(npKey)
   }
 
-  // Build lookup map for social cases by ID and by normalized name
+  // Build lookup map for social cases by ID, raw name, and normalized Arabic name
   const caseLookup = new Map()
+  const validCaseIds = new Set()
+  const casesById = new Map()
   for (const c of socialCases) {
-    if (c.id) caseLookup.set(String(c.id).trim().toLowerCase(), c.id)
-    if (c.name) caseLookup.set(String(c.name).trim().toLowerCase(), c.id)
+    if (c.id) {
+      const idKey = String(c.id).trim().toLowerCase()
+      caseLookup.set(idKey, c.id)
+      validCaseIds.add(c.id)
+      casesById.set(c.id, c)
+    }
+    if (c.name) {
+      caseLookup.set(String(c.name).trim().toLowerCase(), c.id)
+      caseLookup.set(normalizeArabic(c.name), c.id)
+    }
   }
 
-  // Detect columns from header row
-  const headerMap = {}
+  function matchSocialCaseToken(token) {
+    const rawLower = token.toLowerCase()
+    const norm = normalizeArabic(token)
+    if (caseLookup.has(rawLower)) return caseLookup.get(rawLower)
+    if (caseLookup.has(norm)) return caseLookup.get(norm)
+    for (const rule of SMART_CASE_KEYWORDS) {
+      if (!validCaseIds.has(rule.id)) continue
+      if (rule.patterns.some((p) => norm.includes(normalizeArabic(p)))) {
+        return rule.id
+      }
+    }
+    return null
+  }
+
+  // Inspect header row with Arabic normalization
+  const normalizedHeaders = []
   const headerRow = ws.getRow(1)
   headerRow.eachCell((cell, colNumber) => {
-    const label = cellToString(cell.value).toLowerCase()
-    if (!label) return
-    if (label.includes('رقم الملف') || label === 'serial') headerMap.serial = colNumber
-    else if (label.includes('الاسم') || label.includes('name')) headerMap.full_name = colNumber
-    else if (label.includes('التعريف') || label === 'nid') headerMap.nid = colNumber
-    else if (label.includes('الهاتف') || label.includes('phone')) headerMap.phone = colNumber
-    else if (label.includes('الحي') || label.includes('neighborhood')) headerMap.neighborhood = colNumber
-    else if (label.includes('الأفراد') || label.includes('members')) headerMap.members_count = colNumber
-    else if (label.includes('الدخل') || label.includes('income')) headerMap.monthly_income = colNumber
-    else if (label.includes('الحالات الاجتماعية') || label.includes('cases')) headerMap.social_cases = colNumber
-    else if (label.includes('حالة التسليم') || label === 'status') headerMap.distribution_status = colNumber
-    else if (label.includes('تاريخ التسليم') || label.includes('delivered')) headerMap.delivered_at = colNumber
-    else if (label.includes('ملاحظات') || label.includes('notes')) headerMap.notes = colNumber
+    const raw = cellToString(cell.value)
+    const norm = normalizeArabic(raw)
+    if (norm) normalizedHeaders.push({ colNumber, raw, norm })
   })
+
+  const hasNameAndSurname = normalizedHeaders.some(
+    (h) => h.norm === 'الاسم واللقب' || h.norm.includes('الاسم واللقب')
+  )
+  const hasPrimaryCol = normalizedHeaders.some((h) => h.norm === 'ابتدائي')
+  const hasMiddleCol = normalizedHeaders.some((h) => h.norm === 'متوسط')
+  const hasSecondaryCol = normalizedHeaders.some((h) => h.norm === 'ثانوي')
+  const isMahfedha = hasNameAndSurname && (hasPrimaryCol || hasMiddleCol || hasSecondaryCol)
+
+  const seenBatchSerials = new Set()
+  const seenBatchNids = new Set()
+  const seenBatchNamePhones = new Set()
+  const unmatchedSet = new Set()
+  const rows = []
+  let valid = 0
+  let duplicate = 0
+  let invalid = 0
+
+  if (isMahfedha) {
+    const mHeader = {}
+    for (const h of normalizedHeaders) {
+      if (h.norm === 'الرقم') mHeader.serial = h.colNumber
+      else if (h.norm.includes('الاسم واللقب')) mHeader.full_name = h.colNumber
+      else if (h.norm.includes('الحاله الاجتماعيه')) mHeader.social_cases = h.colNumber
+      else if (h.norm.includes('الهاتف')) mHeader.phone = h.colNumber
+      else if (h.norm === 'ابتدائي') mHeader.primary = h.colNumber
+      else if (h.norm === 'متوسط') mHeader.middle = h.colNumber
+      else if (h.norm === 'ثانوي') mHeader.secondary = h.colNumber
+    }
+
+    for (let r = 2; r <= ws.rowCount; r++) {
+      const row = ws.getRow(r)
+      const rawSerial = mHeader.serial ? cellToString(row.getCell(mHeader.serial).value) : ''
+      const fullName = mHeader.full_name ? cellToString(row.getCell(mHeader.full_name).value) : ''
+      const rawCases = mHeader.social_cases
+        ? cellToString(row.getCell(mHeader.social_cases).value)
+        : ''
+      const phone = mHeader.phone ? normalizePhone(row.getCell(mHeader.phone).value) : ''
+      const primary = mHeader.primary ? parseStageCount(row.getCell(mHeader.primary).value) : 0
+      const middle = mHeader.middle ? parseStageCount(row.getCell(mHeader.middle).value) : 0
+      const secondary = mHeader.secondary
+        ? parseStageCount(row.getCell(mHeader.secondary).value)
+        : 0
+
+      if (!rawSerial && !fullName && !phone && !rawCases) continue
+
+      const serialNum = rawSerial ? Number(rawSerial) : 0
+      const originalSerial = Number.isInteger(serialNum) && serialNum >= 1 ? serialNum : 0
+      const totalChildren = primary + middle + secondary
+      const membersCount = 1 + totalChildren
+      const baseNote = buildMahfedhaNotes(primary, middle, secondary)
+
+      const caseIds = []
+      const caseLabels = []
+      const unmatchedCaseNames = []
+      if (rawCases) {
+        const tokens = rawCases
+          .split(/[،,;]+/)
+          .map((t) => t.trim())
+          .filter(Boolean)
+        for (const tok of tokens) {
+          const matchedId = matchSocialCaseToken(tok)
+          if (matchedId) {
+            if (!caseIds.includes(matchedId)) {
+              caseIds.push(matchedId)
+              const cObj = casesById.get(matchedId)
+              caseLabels.push(cObj ? cObj.name : tok)
+            }
+          } else if (!unmatchedCaseNames.includes(tok)) {
+            unmatchedCaseNames.push(tok)
+            unmatchedSet.add(tok)
+          }
+        }
+      }
+
+      const npKey = normalizeNamePhoneKey(fullName, phone)
+      let state = 'valid'
+      const issues = []
+
+      if (!fullName) {
+        state = 'invalid'
+        issues.push('الاسم الكامل مفقود')
+      }
+      if (!originalSerial) {
+        state = 'invalid'
+        issues.push('الرقم الأصلي غير صالح')
+      }
+
+      if (state === 'valid') {
+        if (existingSerials.has(originalSerial) || seenBatchSerials.has(originalSerial)) {
+          state = 'duplicate'
+          issues.push(
+            existingSerials.has(originalSerial)
+              ? `رقم الملف (${originalSerial}) موجود مسبقاً`
+              : `رقم الملف (${originalSerial}) مكرر داخل الملف`
+          )
+        }
+        if (npKey && (existingNamePhones.has(npKey) || seenBatchNamePhones.has(npKey))) {
+          state = 'duplicate'
+          issues.push(
+            existingNamePhones.has(npKey)
+              ? 'الاسم والهاتف موجودان مسبقاً'
+              : 'الاسم والهاتف مكرران داخل الملف'
+          )
+        }
+      }
+
+      if (state === 'valid') {
+        seenBatchSerials.add(originalSerial)
+        if (npKey) seenBatchNamePhones.add(npKey)
+        valid++
+      } else if (state === 'duplicate') {
+        duplicate++
+      } else {
+        invalid++
+      }
+
+      rows.push({
+        rowNumber: r,
+        state,
+        issues,
+        payload: {
+          serial: originalSerial,
+          full_name: fullName,
+          nid: '',
+          phone,
+          neighborhood: 'غير محدد',
+          members_count: membersCount,
+          monthly_income: 0,
+          distribution_status: 'pending',
+          delivered_at: '',
+          delivered_to: '',
+          notes: baseNote,
+          case_ids: caseIds,
+        },
+        caseLabels,
+        unmatchedCaseNames,
+        mahfedha: {
+          primary,
+          middle,
+          secondary,
+          totalChildren,
+          originalSerial,
+          baseNote,
+        },
+      })
+    }
+
+    return {
+      format: 'mahfedha',
+      rows,
+      unmatchedCases: Array.from(unmatchedSet),
+      summary: {
+        total: rows.length,
+        valid,
+        duplicate,
+        invalid,
+      },
+    }
+  }
+
+  // Official qouffa-aid format detection
+  const headerMap = {}
+  for (const h of normalizedHeaders) {
+    const label = h.norm
+    if (label.includes('رقم الملف') || label === 'serial') headerMap.serial = h.colNumber
+    else if (label.includes('الاسم') || label.includes('name')) headerMap.full_name = h.colNumber
+    else if (label.includes('التعريف') || label === 'nid') headerMap.nid = h.colNumber
+    else if (label.includes('الهاتف') || label.includes('phone')) headerMap.phone = h.colNumber
+    else if (label.includes('الحي') || label.includes('neighborhood')) headerMap.neighborhood = h.colNumber
+    else if (label.includes('الافراد') || label.includes('members')) headerMap.members_count = h.colNumber
+    else if (label.includes('الدخل') || label.includes('income')) headerMap.monthly_income = h.colNumber
+    else if (label.includes('الحالات الاجتماعيه') || label.includes('cases')) headerMap.social_cases = h.colNumber
+    else if (label.includes('حاله التسليم') || label === 'status') headerMap.distribution_status = h.colNumber
+    else if (label.includes('تاريخ التسليم') || label.includes('delivered')) headerMap.delivered_at = h.colNumber
+    else if (label.includes('ملاحظات') || label.includes('notes')) headerMap.notes = h.colNumber
+  }
 
   // Positional fallback if headers weren't matched
   const col = {
@@ -364,19 +729,12 @@ export async function parseImportWorkbook(file, existingFamilies = [], socialCas
     notes: headerMap.notes || 11,
   }
 
-  const seenBatchSerials = new Set()
-  const seenBatchNids = new Set()
-  const rows = []
-  let valid = 0
-  let duplicate = 0
-  let invalid = 0
-
   for (let r = 2; r <= ws.rowCount; r++) {
     const row = ws.getRow(r)
     const rawSerial = cellToString(row.getCell(col.serial).value)
     const fullName = cellToString(row.getCell(col.full_name).value)
     const nid = cellToString(row.getCell(col.nid).value)
-    const phone = cellToString(row.getCell(col.phone).value)
+    const phone = normalizePhone(row.getCell(col.phone).value)
     const neighborhood = cellToString(row.getCell(col.neighborhood).value) || 'غير محدد'
     const rawMembers = cellToString(row.getCell(col.members_count).value)
     const rawIncome = cellToString(row.getCell(col.monthly_income).value)
@@ -395,18 +753,25 @@ export async function parseImportWorkbook(file, existingFamilies = [], socialCas
 
     const caseIds = []
     const caseLabels = []
+    const unmatchedCaseNames = []
     if (rawCases) {
       const tokens = rawCases.split(/[،,;]/).map((t) => t.trim()).filter(Boolean)
       for (const tok of tokens) {
-        const matchedId = caseLookup.get(tok.toLowerCase())
-        if (matchedId && !caseIds.includes(matchedId)) {
-          caseIds.push(matchedId)
-          const cObj = socialCases.find((sc) => sc.id === matchedId)
-          caseLabels.push(cObj ? cObj.name : tok)
+        const matchedId = matchSocialCaseToken(tok)
+        if (matchedId) {
+          if (!caseIds.includes(matchedId)) {
+            caseIds.push(matchedId)
+            const cObj = casesById.get(matchedId)
+            caseLabels.push(cObj ? cObj.name : tok)
+          }
+        } else if (!unmatchedCaseNames.includes(tok)) {
+          unmatchedCaseNames.push(tok)
+          unmatchedSet.add(tok)
         }
       }
     }
 
+    const npKey = normalizeNamePhoneKey(fullName, phone)
     let state = 'valid'
     const issues = []
 
@@ -440,11 +805,20 @@ export async function parseImportWorkbook(file, existingFamilies = [], socialCas
             : 'رقم بطاقة التعريف مكرر داخل الملف'
         )
       }
+      if (npKey && (existingNamePhones.has(npKey) || seenBatchNamePhones.has(npKey))) {
+        state = 'duplicate'
+        issues.push(
+          existingNamePhones.has(npKey)
+            ? 'الاسم والهاتف موجودان مسبقاً'
+            : 'الاسم والهاتف مكرران داخل الملف'
+        )
+      }
     }
 
     if (state === 'valid') {
       seenBatchSerials.add(serialNum)
       if (nid) seenBatchNids.add(nid)
+      if (npKey) seenBatchNamePhones.add(npKey)
       valid++
     } else if (state === 'duplicate') {
       duplicate++
@@ -471,11 +845,14 @@ export async function parseImportWorkbook(file, existingFamilies = [], socialCas
         case_ids: caseIds,
       },
       caseLabels,
+      unmatchedCaseNames,
     })
   }
 
   return {
+    format: 'qouffa',
     rows,
+    unmatchedCases: Array.from(unmatchedSet),
     summary: {
       total: rows.length,
       valid,

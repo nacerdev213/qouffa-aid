@@ -3,7 +3,8 @@ import { computed } from 'vue'
 import {
   calculatePriorityScore,
   getPriorityTier,
-  PRIORITY_TIERS,
+  DEFAULT_PRIORITY_TIERS,
+  normalizeTier,
 } from '../../utils/scoring'
 
 const props = defineProps({
@@ -23,11 +24,22 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  priorityTiers: {
+    type: Array,
+    default: () => [],
+  },
   logoDataUri: {
     type: String,
     default: '',
   },
 })
+
+const headerLines = computed(() =>
+  String(props.settings?.header_lines || '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+)
 
 const todayFormatted = computed(() => {
   return new Date().toLocaleDateString('ar-DZ', {
@@ -70,23 +82,37 @@ const stats = computed(() => {
 })
 
 const tierBreakdown = computed(() => {
-  const counts = { critical: 0, high: 0, medium: 0, normal: 0 }
-  const delivered = { critical: 0, high: 0, medium: 0, normal: 0 }
+  const activeTiers = (
+    Array.isArray(props.priorityTiers) && props.priorityTiers.length > 0
+      ? props.priorityTiers
+      : DEFAULT_PRIORITY_TIERS
+  ).map(normalizeTier)
+
+  const counts = new Map()
+  const delivered = new Map()
+  for (const t of activeTiers) {
+    counts.set(t.id, 0)
+    delivered.set(t.id, 0)
+  }
+
   for (const f of props.families) {
-    const code = getPriorityTier(calculatePriorityScore(f, props.socialCases)).code
-    counts[code] = (counts[code] || 0) + 1
+    const tier = getPriorityTier(calculatePriorityScore(f, props.socialCases), activeTiers)
+    counts.set(tier.id, (counts.get(tier.id) || 0) + 1)
     if (f.distribution_status === 'delivered') {
-      delivered[code] = (delivered[code] || 0) + 1
+      delivered.set(tier.id, (delivered.get(tier.id) || 0) + 1)
     }
   }
   const total = props.families.length
-  return PRIORITY_TIERS.map((t) => ({
-    code: t.code,
-    label: t.label,
-    count: counts[t.code] || 0,
-    delivered: delivered[t.code] || 0,
-    pct: total > 0 ? (((counts[t.code] || 0) / total) * 100).toFixed(1) : '0.0',
-  }))
+  return activeTiers.map((t) => {
+    const c = counts.get(t.id) || 0
+    return {
+      code: t.id,
+      label: t.label,
+      count: c,
+      delivered: delivered.get(t.id) || 0,
+      pct: total > 0 ? ((c / total) * 100).toFixed(1) : '0.0',
+    }
+  })
 })
 
 const neighborhoodBreakdown = computed(() => {
@@ -107,44 +133,56 @@ const neighborhoodBreakdown = computed(() => {
 </script>
 
 <template>
-  <div dir="rtl" class="bg-white text-slate-900 font-sans text-[12px] leading-snug">
-    <!-- Association Header -->
-    <header class="flex items-start justify-between gap-4 border-b-2 border-[#334155] pb-3 mb-4">
-      <div class="flex items-center gap-3">
+  <div dir="rtl" class="bg-white text-slate-900 font-sans text-[12px] leading-snug box-border" style="padding: 12mm 14mm;">
+    <!-- Official 3-Column Header -->
+    <header class="grid grid-cols-12 items-center gap-3 border-b-2 border-[#334155] pb-3 mb-4">
+      <div class="col-span-5 flex items-center gap-3 text-right">
         <div
           v-if="logoDataUri"
-          class="h-16 w-16 border border-[#334155] rounded overflow-hidden flex items-center justify-center shrink-0 bg-white"
+          class="h-14 w-14 border border-[#334155] rounded overflow-hidden flex items-center justify-center shrink-0 bg-white"
         >
           <img :src="logoDataUri" alt="شعار الجمعية" class="h-full w-full object-contain" />
         </div>
-        <div>
-          <h1 class="text-base font-extrabold text-slate-900">
+        <div v-if="headerLines.length > 0" class="min-w-0 text-center text-[11px] leading-[1.45] text-slate-900">
+          <p
+            v-for="(line, lineIdx) in headerLines"
+            :key="lineIdx"
+            :style="lineIdx === 0 ? 'font-weight: 700; text-decoration: underline;' : ''"
+          >
+            {{ line }}
+          </p>
+        </div>
+        <div v-else class="min-w-0">
+          <h1 class="text-sm font-extrabold text-slate-900">
             {{ settings.org_name || 'الجمعية الخيرية' }}
           </h1>
-          <p v-if="settings.license_number" class="text-[11px] text-slate-700">
+          <p v-if="settings.wilaya" class="text-[10.5px] text-slate-700">
+            الولاية: <strong>{{ settings.wilaya }}</strong>
+          </p>
+          <p v-if="settings.license_number" class="text-[10.5px] text-slate-700">
             رقم الاعتماد: <strong>{{ settings.license_number }}</strong>
           </p>
-          <p class="text-[11px] text-slate-700">
-            <span v-if="settings.wilaya">الولاية: {{ settings.wilaya }}</span>
-            <span v-if="settings.wilaya && settings.phone"> | </span>
-            <span v-if="settings.phone" dir="ltr">الهاتف: {{ settings.phone }}</span>
-          </p>
-          <p v-if="settings.address" class="text-[11px] text-slate-700">
-            {{ settings.address }}
+          <p v-if="settings.phone" class="text-[10.5px] text-slate-700">
+            الهاتف: <span dir="ltr" class="font-mono">{{ settings.phone }}</span>
           </p>
         </div>
       </div>
 
-      <div class="text-left text-[11px] space-y-0.5 shrink-0">
-        <p class="font-bold text-slate-900">الموسم: {{ seasonName || '—' }}</p>
-        <p>تاريخ الطباعة: {{ todayFormatted }}</p>
+      <div class="col-span-4 text-center border border-[#334155] bg-[#f1f5f9] px-2 py-2 rounded-sm">
+        <h2 class="text-[13px] font-extrabold text-slate-900 leading-tight">
+          التقرير الإحصائي الختامي
+        </h2>
+        <p class="text-[10.5px] font-bold text-slate-700 mt-0.5">
+          {{ seasonName || 'الموسم النشط' }}
+        </p>
+      </div>
+
+      <div class="col-span-3 text-left text-[10.5px] space-y-1">
+        <p>تاريخ الطباعة: <strong>{{ todayFormatted }}</strong></p>
+        <p>إجمالي الأسر: <strong>{{ stats.total }}</strong> أسرة</p>
+        <p>إجمالي الأفراد: <strong>{{ stats.members }}</strong> فرداً</p>
       </div>
     </header>
-
-    <!-- Title -->
-    <div class="text-center border border-[#334155] bg-[#f1f5f9] py-2 mb-4">
-      <h2 class="text-sm font-extrabold text-slate-900">التقرير الإحصائي الختامي لتوزيع قفة رمضان</h2>
-    </div>
 
     <!-- Overall Summary KPIs -->
     <section class="mb-4">

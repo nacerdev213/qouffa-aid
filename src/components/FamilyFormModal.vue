@@ -1,5 +1,5 @@
 <script setup>
-import { reactive, ref, watch, computed } from 'vue'
+import { reactive, ref, watch, computed, onBeforeUnmount } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import {
   X,
@@ -10,10 +10,14 @@ import {
   Trash2,
   HeartHandshake,
   Sparkles,
+  ScanLine,
+  Upload,
+  Loader2,
 } from 'lucide-vue-next'
 import { useFamiliesStore } from '../stores/familiesStore'
 import { useSeasonsStore } from '../stores/seasonsStore'
 import { useSocialCasesStore } from '../stores/socialCasesStore'
+import { usePriorityTiersStore } from '../stores/priorityTiersStore'
 import {
   calculatePriorityScore,
   getPriorityTier,
@@ -26,6 +30,7 @@ import AvatarCropModal from './AvatarCropModal.vue'
 const props = defineProps({
   open: { type: Boolean, default: false },
   family: { type: Object, default: null },
+  prefillSerial: { type: [Number, String], default: null },
 })
 
 const emit = defineEmits(['close', 'saved'])
@@ -33,12 +38,17 @@ const emit = defineEmits(['close', 'saved'])
 const familiesStore = useFamiliesStore()
 const seasonsStore = useSeasonsStore()
 const socialCasesStore = useSocialCasesStore()
+const priorityTiersStore = usePriorityTiersStore()
 
 const isEdit = computed(() => Boolean(props.family && props.family.id))
 const formError = ref('')
 const cropModalOpen = ref(false)
+const pendingImageSrc = ref('')
 const avatarPreview = ref('')
 const newlyUploadedFiles = ref([])
+const avatarFileInput = ref(null)
+const isDraggingAvatar = ref(false)
+const isScanning = ref(false)
 
 const form = reactive({
   id: '',
@@ -67,7 +77,7 @@ const liveScore = computed(() =>
   )
 )
 
-const liveTier = computed(() => getPriorityTier(liveScore.value))
+const liveTier = computed(() => getPriorityTier(liveScore.value, priorityTiersStore.activeTiers))
 
 const initialLetter = computed(() => {
   const n = (form.full_name || '').trim()
@@ -107,8 +117,10 @@ function resetForm() {
     form.case_ids = Array.isArray(props.family.case_ids) ? [...props.family.case_ids] : []
     loadPreviewFor(form.avatar_filename)
   } else {
+    const prefill = Number(props.prefillSerial)
     form.id = ''
-    form.serial = familiesStore.suggestedSerial
+    form.serial =
+      Number.isInteger(prefill) && prefill >= 1 ? prefill : familiesStore.suggestedSerial
     form.full_name = ''
     form.nid = ''
     form.phone = ''
@@ -124,18 +136,106 @@ function resetForm() {
   }
 }
 
+function openCropWithSrc(dataUri) {
+  formError.value = ''
+  pendingImageSrc.value = dataUri
+  cropModalOpen.value = true
+}
+
+function processImageFile(file) {
+  formError.value = ''
+  if (!file || !file.type || !file.type.startsWith('image/')) {
+    formError.value = 'يرجى اختيار ملف صورة صالح (PNG, JPG, WebP).'
+    return
+  }
+  const reader = new FileReader()
+  reader.onload = (ev) => {
+    const src = String(ev.target?.result || '')
+    if (src) {
+      openCropWithSrc(src)
+    }
+  }
+  reader.onerror = () => {
+    formError.value = 'تعذر قراءة ملف الصورة.'
+  }
+  reader.readAsDataURL(file)
+}
+
+function onAvatarFileChange(e) {
+  const file = e.target?.files?.[0]
+  if (file) {
+    processImageFile(file)
+  }
+  if (e.target) {
+    e.target.value = ''
+  }
+}
+
+function onAvatarDrop(e) {
+  isDraggingAvatar.value = false
+  const file = e.dataTransfer?.files?.[0]
+  if (file) {
+    processImageFile(file)
+  }
+}
+
+function handleFormPaste(e) {
+  if (!props.open || cropModalOpen.value) return
+  const items = e.clipboardData?.items
+  if (!items) return
+  for (const item of items) {
+    if (item.type && item.type.startsWith('image/')) {
+      const file = item.getAsFile()
+      if (file) {
+        e.preventDefault()
+        processImageFile(file)
+        return
+      }
+    }
+  }
+}
+
+async function handleScanImage() {
+  if (isScanning.value) return
+  formError.value = ''
+  isScanning.value = true
+  try {
+    const dataUri = await invoke('scan_image_from_scanner')
+    if (dataUri) {
+      openCropWithSrc(dataUri)
+    }
+  } catch (err) {
+    formError.value = String(err)
+  } finally {
+    isScanning.value = false
+  }
+}
+
+function handleCropClose() {
+  cropModalOpen.value = false
+  pendingImageSrc.value = ''
+}
+
 watch(
-  () => [props.open, props.family],
+  () => [props.open, props.family, props.prefillSerial],
   ([isOpen]) => {
     if (isOpen) {
+      window.addEventListener('paste', handleFormPaste)
       if (socialCasesStore.cases.length === 0) {
         socialCasesStore.fetchSocialCases()
       }
       resetForm()
+    } else {
+      window.removeEventListener('paste', handleFormPaste)
+      isDraggingAvatar.value = false
     }
   },
   { immediate: true }
 )
+
+onBeforeUnmount(() => {
+  window.removeEventListener('paste', handleFormPaste)
+})
 
 function toggleCase(caseId) {
   const idx = form.case_ids.indexOf(caseId)
@@ -296,10 +396,32 @@ async function handleSubmit() {
         </div>
 
         <!-- Avatar + Live Priority Summary Row -->
-        <div class="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-          <div class="flex items-center gap-3.5">
-            <div
-              class="h-16 w-16 rounded-full border-2 border-white shadow-sm overflow-hidden bg-brand-100 text-brand-800 flex items-center justify-center text-xl font-extrabold shrink-0"
+        <div
+          @dragenter.prevent="isDraggingAvatar = true"
+          @dragover.prevent="isDraggingAvatar = true"
+          @dragleave.prevent="isDraggingAvatar = false"
+          @drop.prevent="onAvatarDrop"
+          :class="[
+            'flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4 transition-colors',
+            isDraggingAvatar
+              ? 'border-2 border-dashed border-brand-500 bg-brand-50/70'
+              : 'border-slate-200 bg-slate-50/70',
+          ]"
+        >
+          <input
+            ref="avatarFileInput"
+            type="file"
+            accept="image/*"
+            class="hidden"
+            @change="onAvatarFileChange"
+          />
+
+          <div class="flex items-center gap-3.5 min-w-0">
+            <button
+              type="button"
+              @click="avatarFileInput?.click()"
+              title="انقر لاختيار صورة من الجهاز"
+              class="group relative h-16 w-16 rounded-full border-2 border-white shadow-sm overflow-hidden bg-brand-100 text-brand-800 flex items-center justify-center text-xl font-extrabold shrink-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-brand-600/40"
             >
               <img
                 v-if="avatarPreview"
@@ -308,18 +430,31 @@ async function handleSubmit() {
                 class="h-full w-full object-cover"
               />
               <span v-else>{{ initialLetter }}</span>
-            </div>
+              <span class="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
+                <Upload class="w-5 h-5" />
+              </span>
+            </button>
 
-            <div class="space-y-1.5">
+            <div class="space-y-1.5 min-w-0">
               <p class="text-xs font-bold text-slate-800">الصورة الشخصية لرب الأسرة</p>
               <div class="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  @click="cropModalOpen = true"
+                  @click="avatarFileInput?.click()"
                   class="inline-flex items-center gap-1 rounded-lg border border-brand-200 bg-white hover:bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-800 shadow-sm"
                 >
                   <Camera class="w-3.5 h-3.5" />
-                  <span>{{ avatarPreview ? 'تغيير / قص الصورة' : 'اختيار صورة' }}</span>
+                  <span>{{ avatarPreview ? 'تغيير / رفع صورة' : 'اختيار صورة' }}</span>
+                </button>
+                <button
+                  type="button"
+                  :disabled="isScanning"
+                  @click="handleScanImage"
+                  class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-60 px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-sm"
+                >
+                  <Loader2 v-if="isScanning" class="w-3.5 h-3.5 animate-spin text-brand-700" />
+                  <ScanLine v-else class="w-3.5 h-3.5 text-brand-700" />
+                  <span>{{ isScanning ? 'جاري المسح...' : 'تشغيل الماسح الضوئي (Scan)' }}</span>
                 </button>
                 <button
                   v-if="avatarPreview || form.avatar_filename"
@@ -331,6 +466,9 @@ async function handleSubmit() {
                   <span>حذف</span>
                 </button>
               </div>
+              <p class="text-[10px] text-slate-500">
+                {{ isDraggingAvatar ? 'أفلت الصورة هنا لقصّها...' : 'انقر للرفع أو اسحب الصورة وأفلتها هنا أو الصق بـ Ctrl+V' }}
+              </p>
             </div>
           </div>
 
@@ -565,8 +703,9 @@ async function handleSubmit() {
     <AvatarCropModal
       :open="cropModalOpen"
       :entity-id="form.id || `family_${form.serial || 'new'}`"
+      :initial-image-src="pendingImageSrc"
       title="قص الصورة الشخصية لرب الأسرة"
-      @close="cropModalOpen = false"
+      @close="handleCropClose"
       @saved="handleAvatarSaved"
     />
   </div>

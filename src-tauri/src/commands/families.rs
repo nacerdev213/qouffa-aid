@@ -19,6 +19,8 @@ pub struct Family {
     pub distribution_status: String,
     pub delivered_at: String,
     pub delivered_to: String,
+    pub delivered_basket_type_id: String,
+    pub delivered_baskets_count: i64,
     pub notes: String,
     pub avatar_filename: String,
     pub created_at: String,
@@ -40,6 +42,8 @@ pub struct UpsertFamilyPayload {
     pub distribution_status: Option<String>,
     pub delivered_at: Option<String>,
     pub delivered_to: Option<String>,
+    pub delivered_basket_type_id: Option<String>,
+    pub delivered_baskets_count: Option<i64>,
     pub notes: Option<String>,
     pub avatar_filename: Option<String>,
     pub case_ids: Option<Vec<String>>,
@@ -111,6 +115,7 @@ pub fn list_families(db: State<'_, Database>, season_id: String) -> Result<Vec<F
             "SELECT id, season_id, serial, full_name, COALESCE(nid, ''), COALESCE(phone, ''),
                     neighborhood, members_count, monthly_income, distribution_status,
                     COALESCE(delivered_at, ''), COALESCE(delivered_to, ''),
+                    COALESCE(delivered_basket_type_id, ''), COALESCE(delivered_baskets_count, 0),
                     COALESCE(notes, ''), COALESCE(avatar_filename, ''),
                     COALESCE(created_at, ''), COALESCE(updated_at, '')
              FROM families
@@ -135,10 +140,12 @@ pub fn list_families(db: State<'_, Database>, season_id: String) -> Result<Vec<F
                 distribution_status: row.get(9)?,
                 delivered_at: row.get(10)?,
                 delivered_to: row.get(11)?,
-                notes: row.get(12)?,
-                avatar_filename: row.get(13)?,
-                created_at: row.get(14)?,
-                updated_at: row.get(15)?,
+                delivered_basket_type_id: row.get(12)?,
+                delivered_baskets_count: row.get(13)?,
+                notes: row.get(14)?,
+                avatar_filename: row.get(15)?,
+                created_at: row.get(16)?,
+                updated_at: row.get(17)?,
                 case_ids: Vec::new(),
             })
         })
@@ -199,8 +206,25 @@ pub fn upsert_family(
     } else {
         neighborhood_raw
     };
-    let delivered_at = payload.delivered_at.unwrap_or_default().trim().to_string();
-    let delivered_to = payload.delivered_to.unwrap_or_default().trim().to_string();
+    let (delivered_at, delivered_to, delivered_basket_type_id, delivered_baskets_count) =
+        if status == "delivered" {
+            let count = payload.delivered_baskets_count.unwrap_or(0);
+            if count < 0 {
+                return Err("عدد القفف المسلَّمة لا يمكن أن يكون سالباً.".to_string());
+            }
+            (
+                payload.delivered_at.unwrap_or_default().trim().to_string(),
+                payload.delivered_to.unwrap_or_default().trim().to_string(),
+                payload
+                    .delivered_basket_type_id
+                    .unwrap_or_default()
+                    .trim()
+                    .to_string(),
+                count,
+            )
+        } else {
+            (String::new(), String::new(), String::new(), 0i64)
+        };
     let notes = payload.notes.unwrap_or_default().trim().to_string();
     let avatar_filename = payload.avatar_filename.unwrap_or_default().trim().to_string();
 
@@ -269,9 +293,10 @@ pub fn upsert_family(
                  SET serial = ?1, full_name = ?2, nid = ?3, phone = ?4,
                      neighborhood = ?5, members_count = ?6, monthly_income = ?7,
                      distribution_status = ?8, delivered_at = ?9, delivered_to = ?10,
-                     notes = ?11, avatar_filename = ?12,
+                     delivered_basket_type_id = ?11, delivered_baskets_count = ?12,
+                     notes = ?13, avatar_filename = ?14,
                      updated_at = datetime('now')
-                 WHERE id = ?13 AND season_id = ?14",
+                 WHERE id = ?15 AND season_id = ?16",
                 params![
                     payload.serial,
                     &full_name,
@@ -283,6 +308,8 @@ pub fn upsert_family(
                     &status,
                     &delivered_at,
                     &delivered_to,
+                    &delivered_basket_type_id,
+                    delivered_baskets_count,
                     &notes,
                     &avatar_filename,
                     &id,
@@ -299,8 +326,9 @@ pub fn upsert_family(
             "INSERT INTO families (
                 id, season_id, serial, full_name, nid, phone, neighborhood,
                 members_count, monthly_income, distribution_status,
-                delivered_at, delivered_to, notes, avatar_filename
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                delivered_at, delivered_to, delivered_basket_type_id, delivered_baskets_count,
+                notes, avatar_filename
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
             params![
                 &id,
                 &season_id,
@@ -314,6 +342,8 @@ pub fn upsert_family(
                 &status,
                 &delivered_at,
                 &delivered_to,
+                &delivered_basket_type_id,
+                delivered_baskets_count,
                 &notes,
                 &avatar_filename,
             ],
@@ -345,6 +375,7 @@ pub fn upsert_family(
             "SELECT id, season_id, serial, full_name, COALESCE(nid, ''), COALESCE(phone, ''),
                     neighborhood, members_count, monthly_income, distribution_status,
                     COALESCE(delivered_at, ''), COALESCE(delivered_to, ''),
+                    COALESCE(delivered_basket_type_id, ''), COALESCE(delivered_baskets_count, 0),
                     COALESCE(notes, ''), COALESCE(avatar_filename, ''),
                     COALESCE(created_at, ''), COALESCE(updated_at, '')
              FROM families WHERE id = ?1",
@@ -363,10 +394,12 @@ pub fn upsert_family(
                     distribution_status: row.get(9)?,
                     delivered_at: row.get(10)?,
                     delivered_to: row.get(11)?,
-                    notes: row.get(12)?,
-                    avatar_filename: row.get(13)?,
-                    created_at: row.get(14)?,
-                    updated_at: row.get(15)?,
+                    delivered_basket_type_id: row.get(12)?,
+                    delivered_baskets_count: row.get(13)?,
+                    notes: row.get(14)?,
+                    avatar_filename: row.get(15)?,
+                    created_at: row.get(16)?,
+                    updated_at: row.get(17)?,
                     case_ids: Vec::new(),
                 })
             },
@@ -378,6 +411,100 @@ pub fn upsert_family(
         .map_err(|e| format!("تعذر قراءة حالات الأسرة: {e}"))?;
     let cids = stmt
         .query_map(params![&id], |row| row.get::<_, String>(0))
+        .map_err(|e| format!("خطأ في قراءة حالات الأسرة: {e}"))?;
+    for cid in cids {
+        fam.case_ids
+            .push(cid.map_err(|e| format!("خطأ في قراءة معرف الحالة: {e}"))?);
+    }
+
+    Ok(fam)
+}
+
+#[tauri::command]
+pub fn deliver_family(
+    db: State<'_, Database>,
+    id: String,
+    basket_type_id: String,
+    baskets_count: i64,
+    delivered_at: String,
+    delivered_to: String,
+) -> Result<Family, String> {
+    let fam_id = id.trim().to_string();
+    if fam_id.is_empty() {
+        return Err("معرف الأسرة غير محدد.".to_string());
+    }
+    if baskets_count < 1 {
+        return Err("عدد القفف المسلَّمة يجب أن يكون 1 على الأقل.".to_string());
+    }
+
+    let bt_id = basket_type_id.trim().to_string();
+    let d_at = delivered_at.trim().to_string();
+    let d_to = delivered_to.trim().to_string();
+
+    let conn = db
+        .0
+        .lock()
+        .map_err(|_| "تعذر الوصول إلى قاعدة البيانات".to_string())?;
+
+    let updated = conn
+        .execute(
+            "UPDATE families
+             SET distribution_status = 'delivered',
+                 delivered_basket_type_id = ?1,
+                 delivered_baskets_count = ?2,
+                 delivered_at = CASE WHEN ?3 != '' THEN ?3 ELSE date('now') END,
+                 delivered_to = ?4,
+                 updated_at = datetime('now')
+             WHERE id = ?5",
+            params![&bt_id, baskets_count, &d_at, &d_to, &fam_id],
+        )
+        .map_err(|e| format!("تعذر تسجيل تسليم القفة: {e}"))?;
+
+    if updated == 0 {
+        return Err("الأسرة المحددة غير موجودة.".to_string());
+    }
+
+    let mut fam = conn
+        .query_row(
+            "SELECT id, season_id, serial, full_name, COALESCE(nid, ''), COALESCE(phone, ''),
+                    neighborhood, members_count, monthly_income, distribution_status,
+                    COALESCE(delivered_at, ''), COALESCE(delivered_to, ''),
+                    COALESCE(delivered_basket_type_id, ''), COALESCE(delivered_baskets_count, 0),
+                    COALESCE(notes, ''), COALESCE(avatar_filename, ''),
+                    COALESCE(created_at, ''), COALESCE(updated_at, '')
+             FROM families WHERE id = ?1",
+            params![&fam_id],
+            |row| {
+                Ok(Family {
+                    id: row.get(0)?,
+                    season_id: row.get(1)?,
+                    serial: row.get(2)?,
+                    full_name: row.get(3)?,
+                    nid: row.get(4)?,
+                    phone: row.get(5)?,
+                    neighborhood: row.get(6)?,
+                    members_count: row.get(7)?,
+                    monthly_income: row.get(8)?,
+                    distribution_status: row.get(9)?,
+                    delivered_at: row.get(10)?,
+                    delivered_to: row.get(11)?,
+                    delivered_basket_type_id: row.get(12)?,
+                    delivered_baskets_count: row.get(13)?,
+                    notes: row.get(14)?,
+                    avatar_filename: row.get(15)?,
+                    created_at: row.get(16)?,
+                    updated_at: row.get(17)?,
+                    case_ids: Vec::new(),
+                })
+            },
+        )
+        .map_err(|e| format!("تعذر استرجاع بيانات الأسرة بعد التسليم: {e}"))?;
+
+    let mut stmt = conn
+        .prepare("SELECT case_id FROM family_cases WHERE family_id = ?1")
+        .map_err(|e| format!("تعذر قراءة حالات الأسرة: {e}"))?;
+    let cids = stmt
+        .query_map(params![&fam_id], |row| row.get::<_, String>(0))
         .map_err(|e| format!("خطأ في قراءة حالات الأسرة: {e}"))?;
     for cid in cids {
         fam.case_ids
@@ -449,6 +576,8 @@ pub fn bulk_update_status(
                         ELSE ''
                      END,
                      delivered_to = CASE WHEN ?1 = 'delivered' THEN delivered_to ELSE '' END,
+                     delivered_basket_type_id = CASE WHEN ?1 = 'delivered' THEN delivered_basket_type_id ELSE '' END,
+                     delivered_baskets_count = CASE WHEN ?1 = 'delivered' THEN delivered_baskets_count ELSE 0 END,
                      updated_at = datetime('now')
                  WHERE id = ?3",
                 params![&status, &delivered_val, id],

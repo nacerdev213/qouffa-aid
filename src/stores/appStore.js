@@ -18,6 +18,13 @@ export const NAV_ITEMS = [
     icon: 'Users',
   },
   {
+    id: 'baskets',
+    label: 'القفة',
+    title: 'معيار القفة وتخطيط الكفاية',
+    subtitle: 'تحديد فئات القفف حسب عدد الأفراد وحساب الفائض والعجز للموسم',
+    icon: 'ShoppingBasket',
+  },
+  {
     id: 'social-cases',
     label: 'الحالات الاجتماعية',
     title: 'الحالات الاجتماعية والأوزان',
@@ -27,7 +34,7 @@ export const NAV_ITEMS = [
   {
     id: 'seasons',
     label: 'المواسم',
-    title: 'إدارة المواسم الرمضانية',
+    title: 'إدارة المواسم والترحيل',
     subtitle: 'إنشاء المواسم وترحيل قوائم الأسر بين السنوات',
     icon: 'CalendarRange',
   },
@@ -58,10 +65,17 @@ export const useAppStore = defineStore('app', () => {
   const activeView = ref('dashboard')
   const splashVisible = ref(true)
   const sidebarOpen = ref(false)
+  let initialCollapsed = false
+  try {
+    initialCollapsed = window.localStorage.getItem('qouffa_sidebar_collapsed') === 'true'
+  } catch {
+    initialCollapsed = false
+  }
+  const isSidebarCollapsed = ref(initialCollapsed)
   const activeSeasonId = ref('ramadan-1447')
 
   const seasons = ref([
-    { id: 'ramadan-1447', name: 'رمضان 1447 هـ - 2026' },
+    { id: 'ramadan-1447', name: 'موسم 2026' },
   ])
 
   const currentNav = computed(() => {
@@ -83,6 +97,15 @@ export const useAppStore = defineStore('app', () => {
     sidebarOpen.value = false
   }
 
+  function toggleSidebarCollapse() {
+    isSidebarCollapsed.value = !isSidebarCollapsed.value
+    try {
+      window.localStorage.setItem('qouffa_sidebar_collapsed', String(isSidebarCollapsed.value))
+    } catch {
+      // Ignore storage errors (e.g. restricted webview context)
+    }
+  }
+
   async function dismissSplash() {
     if (!splashVisible.value) return
     splashVisible.value = false
@@ -97,12 +120,14 @@ export const useAppStore = defineStore('app', () => {
     activeView,
     splashVisible,
     sidebarOpen,
+    isSidebarCollapsed,
     activeSeasonId,
     seasons,
     currentNav,
     navItems: NAV_ITEMS,
     setView,
     toggleSidebar,
+    toggleSidebarCollapse,
     closeSidebar,
     dismissSplash,
   }

@@ -18,6 +18,7 @@ const props = defineProps({
   open: { type: Boolean, default: false },
   entityId: { type: String, default: 'avatar' },
   title: { type: String, default: 'قص الصورة الشخصية (1:1)' },
+  initialImageSrc: { type: String, default: '' },
 })
 
 const emit = defineEmits(['close', 'saved'])
@@ -170,10 +171,15 @@ function handleClose() {
 }
 
 watch(
-  () => props.open,
-  (isOpen) => {
+  () => [props.open, props.initialImageSrc],
+  async ([isOpen, initialSrc]) => {
     if (isOpen) {
       window.addEventListener('paste', handlePaste)
+      if (initialSrc) {
+        error.value = ''
+        imageSrc.value = initialSrc
+        await initCropper()
+      }
     } else {
       window.removeEventListener('paste', handlePaste)
       clearSelection()

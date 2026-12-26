@@ -43,65 +43,128 @@ export function calculatePriorityScore(family, socialCases = []) {
   )
 }
 
-export const PRIORITY_TIERS = [
-  {
-    code: 'critical',
-    label: 'أولوية حرجة (فئة أ)',
-    shortLabel: 'حرجة (أ)',
-    min: 70,
+export const TIER_COLOR_META = {
+  rose: {
+    label: 'وردي داكن (حرج)',
     badgeClass: 'bg-rose-100 text-rose-800 border-rose-200',
+    dot: 'bg-rose-500',
+    accent: 'border-r-rose-500',
+    chartColor: '#e11d48',
   },
-  {
-    code: 'high',
-    label: 'أولوية عالية (فئة ب)',
-    shortLabel: 'عالية (ب)',
-    min: 45,
+  amber: {
+    label: 'كهرماني (عالٍ)',
     badgeClass: 'bg-amber-100 text-amber-800 border-amber-200',
+    dot: 'bg-amber-500',
+    accent: 'border-r-amber-500',
+    chartColor: '#f59e0b',
   },
-  {
-    code: 'medium',
-    label: 'أولوية متوسطة (فئة ج)',
-    shortLabel: 'متوسطة (ج)',
-    min: 25,
+  sky: {
+    label: 'سماوي (متوسط)',
     badgeClass: 'bg-sky-100 text-sky-800 border-sky-200',
+    dot: 'bg-sky-500',
+    accent: 'border-r-sky-500',
+    chartColor: '#0284c7',
+  },
+  emerald: {
+    label: 'زمردي',
+    badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+    dot: 'bg-emerald-500',
+    accent: 'border-r-emerald-500',
+    chartColor: '#10b981',
+  },
+  purple: {
+    label: 'بنفسجي',
+    badgeClass: 'bg-purple-100 text-purple-800 border-purple-200',
+    dot: 'bg-purple-500',
+    accent: 'border-r-purple-500',
+    chartColor: '#9333ea',
+  },
+  slate: {
+    label: 'رمادي (عادي)',
+    badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+    dot: 'bg-slate-500',
+    accent: 'border-r-slate-500',
+    chartColor: '#94a3b8',
+  },
+}
+
+export function getTierColorMeta(color) {
+  return TIER_COLOR_META[color] || TIER_COLOR_META.slate
+}
+
+export const DEFAULT_PRIORITY_TIERS = [
+  {
+    id: 'critical',
+    name: 'أولوية حرجة (فئة أ)',
+    min_score: 70,
+    color: 'rose',
+    sort_order: 1,
   },
   {
-    code: 'normal',
-    label: 'أولوية عادية (فئة د)',
-    shortLabel: 'عادية (د)',
-    min: 0,
-    badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+    id: 'high',
+    name: 'أولوية عالية (فئة ب)',
+    min_score: 45,
+    color: 'amber',
+    sort_order: 2,
+  },
+  {
+    id: 'medium',
+    name: 'أولوية متوسطة (فئة ج)',
+    min_score: 25,
+    color: 'sky',
+    sort_order: 3,
+  },
+  {
+    id: 'normal',
+    name: 'أولوية عادية (فئة د)',
+    min_score: 0,
+    color: 'slate',
+    sort_order: 4,
   },
 ]
 
-export function getPriorityTier(score) {
-  const s = Number(score) || 0
-  if (s >= 70) {
-    return {
-      code: 'critical',
-      label: 'أولوية حرجة (فئة أ)',
-      badgeClass: 'bg-rose-100 text-rose-800 border-rose-200',
-    }
-  }
-  if (s >= 45) {
-    return {
-      code: 'high',
-      label: 'أولوية عالية (فئة ب)',
-      badgeClass: 'bg-amber-100 text-amber-800 border-amber-200',
-    }
-  }
-  if (s >= 25) {
-    return {
-      code: 'medium',
-      label: 'أولوية متوسطة (فئة ج)',
-      badgeClass: 'bg-sky-100 text-sky-800 border-sky-200',
-    }
-  }
+export function normalizeTier(tier) {
+  const colorMeta = getTierColorMeta(tier?.color)
+  const id = String(tier?.id ?? tier?.code ?? 'normal')
+  const name = String(tier?.name ?? tier?.label ?? '')
+  const minScore = Number(tier?.min_score ?? tier?.min ?? 0) || 0
+  const color = tier?.color && TIER_COLOR_META[tier.color] ? tier.color : 'slate'
+  const sortOrder = Number(tier?.sort_order) || 0
   return {
-    code: 'normal',
-    label: 'أولوية عادية (فئة د)',
-    badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+    id,
+    code: id,
+    name,
+    label: name,
+    min_score: minScore,
+    min: minScore,
+    color,
+    sort_order: sortOrder,
+    badgeClass: colorMeta.badgeClass,
+    dot: colorMeta.dot,
+    accent: colorMeta.accent,
+    chartColor: colorMeta.chartColor,
   }
+}
+
+export const PRIORITY_TIERS = DEFAULT_PRIORITY_TIERS.map(normalizeTier)
+
+export function getPriorityTier(score, tiers = null) {
+  const s = Number(score) || 0
+  const source = Array.isArray(tiers) && tiers.length > 0 ? tiers : DEFAULT_PRIORITY_TIERS
+  const sorted = [...source].sort((a, b) => {
+    const diff = (Number(b.min_score ?? b.min) || 0) - (Number(a.min_score ?? a.min) || 0)
+    if (diff !== 0) return diff
+    return (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0)
+  })
+
+  for (const raw of sorted) {
+    const min = Number(raw.min_score ?? raw.min) || 0
+    if (s >= min) {
+      return normalizeTier(raw)
+    }
+  }
+
+  return normalizeTier(sorted[sorted.length - 1])
 }
 
 export const CASE_COLOR_META = {

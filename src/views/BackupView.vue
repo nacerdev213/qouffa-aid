@@ -17,11 +17,15 @@ import {
 import { useSettingsStore } from '../stores/settingsStore'
 import { useSeasonsStore } from '../stores/seasonsStore'
 import { useSocialCasesStore } from '../stores/socialCasesStore'
+import { usePriorityTiersStore } from '../stores/priorityTiersStore'
+import { useBasketsStore } from '../stores/basketsStore'
 import { useFamiliesStore } from '../stores/familiesStore'
 
 const settingsStore = useSettingsStore()
 const seasonsStore = useSeasonsStore()
 const socialCasesStore = useSocialCasesStore()
+const priorityTiersStore = usePriorityTiersStore()
+const basketsStore = useBasketsStore()
 const familiesStore = useFamiliesStore()
 
 const exportPassword = ref('')
@@ -41,9 +45,12 @@ async function reloadAllStores() {
   await settingsStore.fetchSettings()
   await seasonsStore.fetchSeasons()
   await socialCasesStore.fetchSocialCases()
+  await priorityTiersStore.fetchPriorityTiers()
   if (seasonsStore.activeSeasonId) {
+    await basketsStore.fetchBasketTypes(seasonsStore.activeSeasonId)
     await familiesStore.fetchFamilies(seasonsStore.activeSeasonId)
   } else {
+    basketsStore.basketTypes = []
     familiesStore.families = []
   }
 }

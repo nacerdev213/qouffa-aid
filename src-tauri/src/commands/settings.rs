@@ -13,6 +13,7 @@ pub struct Settings {
     pub email: String,
     pub address: String,
     pub logo_filename: String,
+    pub header_lines: String,
     pub active_season_id: Option<String>,
     pub updated_at: String,
 }
@@ -26,6 +27,7 @@ pub struct UpdateSettingsPayload {
     pub email: Option<String>,
     pub address: Option<String>,
     pub logo_filename: Option<String>,
+    pub header_lines: Option<String>,
     pub active_season_id: Option<String>,
 }
 
@@ -39,7 +41,7 @@ pub fn get_settings(db: State<'_, Database>) -> Result<Settings, String> {
     conn.query_row(
         "SELECT id, org_name, COALESCE(license_number, ''), COALESCE(wilaya, ''),
                 COALESCE(phone, ''), COALESCE(email, ''), COALESCE(address, ''),
-                COALESCE(logo_filename, ''), active_season_id, COALESCE(updated_at, '')
+                COALESCE(logo_filename, ''), COALESCE(header_lines, ''), active_season_id, COALESCE(updated_at, '')
          FROM settings WHERE id = 1",
         [],
         |row| {
@@ -52,8 +54,9 @@ pub fn get_settings(db: State<'_, Database>) -> Result<Settings, String> {
                 email: row.get(5)?,
                 address: row.get(6)?,
                 logo_filename: row.get(7)?,
-                active_season_id: row.get(8)?,
-                updated_at: row.get(9)?,
+                header_lines: row.get(8)?,
+                active_season_id: row.get(9)?,
+                updated_at: row.get(10)?,
             })
         },
     )
@@ -85,7 +88,8 @@ pub fn update_settings(
                  email = ?5,
                  address = ?6,
                  logo_filename = COALESCE(?7, logo_filename),
-                 active_season_id = COALESCE(?8, active_season_id),
+                 header_lines = COALESCE(?8, header_lines),
+                 active_season_id = COALESCE(?9, active_season_id),
                  updated_at = datetime('now')
              WHERE id = 1",
             params![
@@ -96,6 +100,7 @@ pub fn update_settings(
                 payload.email.unwrap_or_default().trim(),
                 payload.address.unwrap_or_default().trim(),
                 payload.logo_filename.as_deref().map(str::trim),
+                payload.header_lines.as_deref().map(str::trim),
                 payload.active_season_id.as_deref().map(str::trim),
             ],
         )

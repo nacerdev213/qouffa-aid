@@ -1,0 +1,1287 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>العرض التقديمي التفاعلي — منظومة تسيير توزيع قفة رمضان</title>
+  <style>
+    @font-face {
+      font-family: 'Cairo';
+      font-style: normal;
+      font-weight: 400;
+      font-display: swap;
+      src: url('assets/fonts/cairo-arabic-400-normal-DN15VWMM.woff2') format('woff2');
+    }
+    @font-face {
+      font-family: 'Cairo';
+      font-style: normal;
+      font-weight: 500;
+      font-display: swap;
+      src: url('assets/fonts/cairo-arabic-500-normal-DDl0i4Xv.woff2') format('woff2');
+    }
+    @font-face {
+      font-family: 'Cairo';
+      font-style: normal;
+      font-weight: 600;
+      font-display: swap;
+      src: url('assets/fonts/cairo-arabic-600-normal-rkrvveqO.woff2') format('woff2');
+    }
+    @font-face {
+      font-family: 'Cairo';
+      font-style: normal;
+      font-weight: 700;
+      font-display: swap;
+      src: url('assets/fonts/cairo-arabic-700-normal-D3nDedWX.woff2') format('woff2');
+    }
+    @font-face {
+      font-family: 'Cairo';
+      font-style: normal;
+      font-weight: 800;
+      font-display: swap;
+      src: url('assets/fonts/cairo-arabic-800-normal-G1qvPr6G.woff2') format('woff2');
+    }
+
+    :root {
+      --brand-950: #022c22;
+      --brand-900: #064e3b;
+      --brand-800: #065f46;
+      --brand-700: #047857;
+      --brand-600: #059669;
+      --gold-400: #fbbf24;
+      --gold-500: #f59e0b;
+      --gold-600: #d97706;
+      --bg-stage: #021410;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #010d0a;
+      color: #fff;
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* Full viewport wrapper centering the 16:9 stage */
+    .viewport {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 35%, #063327 0%, #010d0a 75%);
+      position: relative;
+    }
+
+    .stage {
+      position: relative;
+      width: min(100vw, calc(100vh * 16 / 9));
+      height: min(100vh, calc(100vw * 9 / 16));
+      background: var(--bg-stage);
+      overflow: hidden;
+      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.75);
+      border: 1px solid rgba(251, 191, 36, 0.14);
+    }
+
+    /* Top subtle accent line */
+    .stage::before {
+      content: '';
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 3px;
+      background: linear-gradient(90deg, transparent, var(--gold-400), var(--brand-600), var(--gold-400), transparent);
+      z-index: 40;
+      opacity: 0.85;
+    }
+
+    /* Slides container */
+    .slides {
+      position: absolute;
+      inset: 0;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      transform: scale(1.025);
+      transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.95s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(145deg, #03261d 0%, #021410 60%, #042f24 100%);
+    }
+
+    .slide.active {
+      opacity: 1;
+      transform: scale(1);
+      pointer-events: auto;
+      z-index: 2;
+    }
+
+    /* Hero Intro & Outro layout */
+    .slide-hero .hero-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0.42;
+      filter: blur(1px) saturate(1.1);
+      animation: heroPan 18s ease-in-out infinite alternate;
+    }
+
+    @keyframes heroPan {
+      from { transform: scale(1.02) translate(0, 0); }
+      to   { transform: scale(1.10) translate(-1%, -1.5%); }
+    }
+
+    .slide-hero .hero-overlay {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 50% 45%, rgba(6, 78, 59, 0.55) 0%, rgba(2, 20, 16, 0.88) 72%),
+        linear-gradient(180deg, rgba(2, 20, 16, 0.45) 0%, rgba(2, 20, 16, 0.85) 100%);
+    }
+
+    .hero-content {
+      position: relative;
+      z-index: 5;
+      text-align: center;
+      max-width: 78%;
+      padding: 2rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1.1rem;
+    }
+
+    .hero-logo {
+      width: clamp(76px, 9.5vw, 132px);
+      height: clamp(76px, 9.5vw, 132px);
+      border-radius: 24px;
+      border: 2px solid rgba(251, 191, 36, 0.55);
+      box-shadow: 0 20px 55px rgba(0, 0, 0, 0.55), 0 0 40px rgba(251, 191, 36, 0.18);
+      object-fit: cover;
+      background: #022c22;
+      transform: translateY(18px);
+      opacity: 0;
+      transition: all 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.15s;
+    }
+
+    .slide.active .hero-logo {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.35rem 1rem;
+      border-radius: 999px;
+      background: rgba(251, 191, 36, 0.15);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      color: var(--gold-400);
+      font-size: clamp(11px, 1.1vw, 15px);
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      transform: translateY(14px);
+      opacity: 0;
+      transition: all 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.25s;
+    }
+
+    .slide.active .hero-badge {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    .hero-title {
+      font-size: clamp(26px, 3.8vw, 54px);
+      font-weight: 800;
+      line-height: 1.25;
+      text-shadow: 0 8px 30px rgba(0, 0, 0, 0.6);
+      transform: translateY(18px);
+      opacity: 0;
+      transition: all 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.35s;
+    }
+
+    .slide.active .hero-title {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    .hero-sub {
+      font-size: clamp(13px, 1.55vw, 22px);
+      font-weight: 500;
+      color: rgba(236, 253, 245, 0.88);
+      max-width: 680px;
+      line-height: 1.65;
+      transform: translateY(16px);
+      opacity: 0;
+      transition: all 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.45s;
+    }
+
+    .slide.active .hero-sub {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    .hero-pills {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.65rem;
+      margin-top: 0.4rem;
+      transform: translateY(16px);
+      opacity: 0;
+      transition: all 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.55s;
+    }
+
+    .slide.active .hero-pills {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    .pill {
+      padding: 0.38rem 0.9rem;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #ecfdf5;
+      font-size: clamp(11px, 1.05vw, 14px);
+      font-weight: 600;
+      backdrop-filter: blur(6px);
+    }
+
+    /* Screenshot slide layout */
+    .slide-screen {
+      padding: 4.5% 3.5% 7.2%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .slide-screen .ambient-glow {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 20% 20%, rgba(16, 185, 129, 0.14), transparent 45%),
+        radial-gradient(circle at 82% 78%, rgba(245, 158, 11, 0.10), transparent 45%);
+      pointer-events: none;
+    }
+
+    .screen-frame {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 14px;
+      overflow: hidden;
+      background: #0f172a;
+      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(251, 191, 36, 0.22);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .screen-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #f8fafc;
+      transform: scale(1);
+      transition: transform 12s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    }
+
+    .slide.active .screen-frame img {
+      transform: scale(1.032);
+    }
+
+    /* Top bar overlay inside stage */
+    .stage-header {
+      position: absolute;
+      top: 1.2%;
+      right: 2.2%;
+      left: 2.2%;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      pointer-events: none;
+      transition: opacity 0.4s ease;
+    }
+
+    .brand-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.3rem 0.78rem;
+      border-radius: 999px;
+      background: rgba(2, 44, 34, 0.82);
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      backdrop-filter: blur(10px);
+      font-size: clamp(10px, 1vw, 13.5px);
+      font-weight: 700;
+      color: #f8fafc;
+    }
+
+    .brand-chip img {
+      width: clamp(18px, 1.8vw, 24px);
+      height: clamp(18px, 1.8vw, 24px);
+      border-radius: 6px;
+    }
+
+    .slide-title-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.3rem 0.95rem;
+      border-radius: 999px;
+      background: rgba(2, 44, 34, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(10px);
+      font-size: clamp(11px, 1.15vw, 15px);
+      font-weight: 700;
+      color: var(--gold-400);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
+    }
+
+    .slide-counter {
+      font-size: clamp(10px, 0.95vw, 12.5px);
+      font-weight: 700;
+      color: rgba(236, 253, 245, 0.85);
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Subtitle / caption bar */
+    .caption-bar {
+      position: absolute;
+      bottom: 8.6%;
+      left: 5%;
+      right: 5%;
+      z-index: 28;
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+
+    .caption-bar.hidden {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+
+    .caption-box {
+      max-width: 92%;
+      padding: 0.55rem 1.25rem;
+      border-radius: 14px;
+      background: rgba(2, 24, 19, 0.86);
+      border: 1px solid rgba(251, 191, 36, 0.26);
+      backdrop-filter: blur(12px);
+      color: #f8fafc;
+      font-size: clamp(11px, 1.25vw, 17px);
+      font-weight: 600;
+      line-height: 1.55;
+      text-align: center;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    /* Start Overlay (needed for browser autoplay permission) */
+    .start-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1.25rem;
+      background: radial-gradient(circle at 50% 45%, rgba(6, 78, 59, 0.72), rgba(1, 13, 10, 0.94));
+      backdrop-filter: blur(10px);
+      transition: opacity 0.5s ease, visibility 0.5s ease;
+      text-align: center;
+      padding: 2rem;
+    }
+
+    .start-overlay.hide {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .start-logo {
+      width: clamp(82px, 10vw, 130px);
+      height: clamp(82px, 10vw, 130px);
+      border-radius: 26px;
+      border: 2px solid rgba(251, 191, 36, 0.65);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+    }
+
+    .start-overlay h1 {
+      font-size: clamp(22px, 3vw, 42px);
+      font-weight: 800;
+    }
+
+    .start-overlay p {
+      font-size: clamp(12px, 1.35vw, 18px);
+      color: rgba(236, 253, 245, 0.85);
+      max-width: 600px;
+      line-height: 1.65;
+    }
+
+    .start-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.65rem;
+      padding: 0.85rem 2.2rem;
+      border-radius: 999px;
+      border: none;
+      background: linear-gradient(135deg, var(--gold-400), var(--gold-600));
+      color: #022c22;
+      font-family: 'Cairo', sans-serif;
+      font-size: clamp(14px, 1.5vw, 20px);
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 12px 35px rgba(245, 158, 11, 0.42);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .start-btn:hover {
+      transform: translateY(-2px) scale(1.02);
+      box-shadow: 0 16px 42px rgba(245, 158, 11, 0.55);
+    }
+
+    /* Controls Bar */
+    .controls {
+      position: absolute;
+      inset: auto 0 0 0;
+      z-index: 35;
+      padding: 0.55rem 1.2rem 0.65rem;
+      background: linear-gradient(180deg, transparent 0%, rgba(1, 13, 10, 0.92) 38%, rgba(1, 13, 10, 0.98) 100%);
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      transition: opacity 0.4s ease, transform 0.4s ease;
+    }
+
+    .controls.idle {
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      overflow: hidden;
+      cursor: pointer;
+      position: relative;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--brand-600), var(--gold-400));
+      border-radius: 999px;
+      transition: width 0.25s linear;
+    }
+
+    .controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.8rem;
+      flex-wrap: nowrap;
+    }
+
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.3rem;
+      height: 32px;
+      min-width: 32px;
+      padding: 0 0.55rem;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.08);
+      color: #f8fafc;
+      font-family: 'Cairo', sans-serif;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.18s ease, border-color 0.18s ease;
+      white-space: nowrap;
+    }
+
+    .icon-btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+      border-color: rgba(251, 191, 36, 0.45);
+    }
+
+    .icon-btn.active {
+      background: rgba(251, 191, 36, 0.2);
+      border-color: rgba(251, 191, 36, 0.6);
+      color: var(--gold-400);
+    }
+
+    .duck-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.18rem 0.65rem;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(6, 78, 59, 0.65);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: #a7f3d0;
+      white-space: nowrap;
+    }
+
+    .duck-badge .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #34d399;
+      transition: background 0.25s ease, transform 0.25s ease;
+    }
+
+    .duck-badge.swelling {
+      background: rgba(217, 119, 6, 0.25);
+      border-color: rgba(251, 191, 36, 0.5);
+      color: var(--gold-400);
+    }
+
+    .duck-badge.swelling .dot {
+      background: var(--gold-400);
+      transform: scale(1.25);
+    }
+
+    .vol-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 11px;
+      font-weight: 600;
+      color: rgba(236, 253, 245, 0.85);
+      white-space: nowrap;
+    }
+
+    .vol-wrap input[type='range'] {
+      width: 64px;
+      accent-color: var(--gold-400);
+      cursor: pointer;
+    }
+
+    /* Slide Drawer Index */
+    .drawer {
+      position: absolute;
+      inset: 0 0 0 auto;
+      width: min(340px, 78%);
+      z-index: 50;
+      background: rgba(2, 24, 19, 0.96);
+      border-left: 1px solid rgba(251, 191, 36, 0.25);
+      backdrop-filter: blur(14px);
+      display: flex;
+      flex-direction: column;
+      transform: translateX(102%);
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .drawer.open {
+      transform: translateX(0);
+    }
+
+    .drawer-head {
+      padding: 0.9rem 1rem;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--gold-400);
+    }
+
+    .drawer-list {
+      overflow-y: auto;
+      padding: 0.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+
+    .drawer-item {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      padding: 0.5rem 0.7rem;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #e2e8f0;
+      font-family: 'Cairo', sans-serif;
+      font-size: 12.5px;
+      font-weight: 600;
+      text-align: right;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .drawer-item:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .drawer-item.active {
+      background: rgba(251, 191, 36, 0.14);
+      border-color: rgba(251, 191, 36, 0.45);
+      color: var(--gold-400);
+    }
+
+    .drawer-num {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.1);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 800;
+      shrink: 0;
+    }
+
+    .drawer-item.active .drawer-num {
+      background: var(--gold-400);
+      color: #022c22;
+    }
+
+    @media (max-width: 780px) {
+      .vol-wrap, .duck-badge { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="viewport">
+    <div class="stage" id="stage">
+      <!-- Slides container -->
+      <div class="slides" id="slidesContainer"></div>
+
+      <!-- Persistent Top Header -->
+      <div class="stage-header" id="stageHeader">
+        <div class="brand-chip">
+          <img src="assets/app-icon.png" alt="شعار" />
+          <span>منظومة قفة رمضان</span>
+        </div>
+        <div class="slide-title-chip" id="headerTitle">المقدمة</div>
+        <div class="slide-counter" id="slideCounter">1 / 23</div>
+      </div>
+
+      <!-- Captions Bar -->
+      <div class="caption-bar" id="captionBar">
+        <div class="caption-box" id="captionText"></div>
+      </div>
+
+      <!-- Slide Index Drawer -->
+      <aside class="drawer" id="drawer">
+        <div class="drawer-head">
+          <span>فهرس المشاهد (23)</span>
+          <button class="icon-btn" id="closeDrawerBtn" title="إغلاق">✕</button>
+        </div>
+        <div class="drawer-list" id="drawerList"></div>
+      </aside>
+
+      <!-- Bottom Controls -->
+      <div class="controls" id="controls">
+        <div class="progress-track" id="progressTrack" title="الانتقال إلى مشهد">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <div class="controls-row">
+          <div class="ctrl-group">
+            <button class="icon-btn" id="prevBtn" title="الشريحة السابقة (→)">⏮</button>
+            <button class="icon-btn active" id="playPauseBtn" title="تشغيل / إيقاف (Space)">⏸</button>
+            <button class="icon-btn" id="nextBtn" title="الشريحة التالية (←)">⏭</button>
+            <button class="icon-btn" id="replayBtn" title="إعادة من البداية (R)">↺</button>
+          </div>
+
+          <div class="ctrl-group">
+            <div class="duck-badge" id="duckBadge">
+              <span class="dot"></span>
+              <span id="duckLabel">موسيقى هادئة</span>
+            </div>
+            <label class="vol-wrap" title="مستوى صوت الموسيقى الخلفية">
+              <span>🎵</span>
+              <input type="range" id="musicVolSlider" min="0" max="1" step="0.02" value="0.55" />
+            </label>
+            <label class="vol-wrap" title="مستوى صوت التعليق">
+              <span>🎙</span>
+              <input type="range" id="voiceVolSlider" min="0" max="1" step="0.05" value="1" />
+            </label>
+          </div>
+
+          <div class="ctrl-group">
+            <button class="icon-btn active" id="autoAdvanceBtn" title="الانتقال التلقائي">تلقائي</button>
+            <button class="icon-btn active" id="captionsBtn" title="إظهار/إخفاء الترجمة (C)">النص</button>
+            <button class="icon-btn" id="drawerBtn" title="فهرس المشاهد (M)">☰</button>
+            <button class="icon-btn" id="fullscreenBtn" title="ملء الشاشة (F)">⛶</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Start Overlay -->
+      <div class="start-overlay" id="startOverlay">
+        <img class="start-logo" src="assets/app-icon.png" alt="شعار منظومة قفة رمضان" />
+        <h1>منظومة تسيير توزيع قفة رمضان</h1>
+        <p>عرض تقديمي تفاعلي أفقي (16:9) بالتعليق الصوتي العربي الكامل<br />مع خلفية موسيقية هادئة تنخفض تلقائياً أثناء الشرح وترتفع بسلاسة عند الصمت</p>
+        <button class="start-btn" id="startBtn">
+          <span>▶</span>
+          <span>بدء العرض بالصوت</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Audio Elements -->
+  <audio id="bgMusic" src="audio/bg_music.wav" loop preload="auto"></audio>
+  <audio id="voiceAudio" preload="auto"></audio>
+
+  <script>
+    const SLIDES = [
+      {
+        id: '01_intro',
+        type: 'hero',
+        title: 'المقدمة',
+        badge: 'إصدار سطح مكتب — 100% بدون إنترنت',
+        heroTitle: 'منظومة تسيير توزيع قفة رمضان',
+        heroSub: 'حل احترافي متكامل للجمعيات الخيرية لتنظيم ملفات الأسر، حساب نقاط الأولوية بعدالة، تخطيط الكفاية، وإصدار المطبوعات الرسمية.',
+        pills: ['حساب فوري للنقاط', 'ماسح ضوئي مدمج', 'طباعة A4 موفّرة للحبر', 'تشفير AES-256-GCM'],
+        caption: 'أهلاً بكم في منظومة تسيير توزيع قفة رمضان — برنامج سطح مكتب يعمل محلياً بالكامل بدون إنترنت، لتنظيم دقيق وعدالة في تحديد الأولويات.',
+        introPauseMs: 2200,
+        pauseAfterMs: 2200,
+      },
+      {
+        id: '02_dashboard_top',
+        type: 'screen',
+        src: 'assets/screens/22.png',
+        title: 'لوحة التحكم والإحصائيات',
+        caption: 'نظرة فورية على الموسم النشط عبر أربع بطاقات مؤشرات، مع حالة كفاية القفف وإمكانية التبديل السريع بين المواسم.',
+        pauseAfterMs: 1800,
+      },
+      {
+        id: '03_dashboard_charts',
+        type: 'screen',
+        src: 'assets/screens/02.png',
+        title: 'الرسوم البيانية وتوزيع الحالات',
+        caption: 'رسوم بيانية تفاعلية توضّح حالة التسليم وتوزيع الأسر حسب الأحياء وفئات الأولوية والحالات الأكثر تكراراً.',
+        pauseAfterMs: 1800,
+      },
+      {
+        id: '04_families',
+        type: 'screen',
+        src: 'assets/screens/03.png',
+        title: 'سجل الأسر المستفيدة',
+        caption: 'بحث فوري وفلترة متعددة حسب الحي والحالة وفئة الأولوية، مع استيراد وتصدير Excel والتكامل مع برنامج المحفظة.',
+        pauseAfterMs: 1800,
+      },
+      {
+        id: '05_add_family',
+        type: 'screen',
+        src: 'assets/screens/04.png',
+        title: 'إضافة أسرة والماسح الضوئي (Scan)',
+        caption: 'حساب فوري لنقاط الأولوية، و4 طرق مرنة للصورة الشخصية: الرفع، السحب والإفلات، Ctrl+V، أو تشغيل الماسح الضوئي مباشرة.',
+        pauseAfterMs: 2000,
+      },
+      {
+        id: '06_baskets',
+        type: 'screen',
+        src: 'assets/screens/05.png',
+        title: 'معيار القفة وتخطيط الكفاية',
+        caption: 'تقسيم القفف حسب عدد أفراد الأسرة وحساب الاحتياج الكلي والفائض أو العجز مع تنبيه فوري للأسر غير المغطاة.',
+        pauseAfterMs: 1800,
+      },
+      {
+        id: '06b_add_basket',
+        type: 'screen',
+        src: 'assets/screens/06.png',
+        title: 'إضافة نوع قفة جديد',
+        caption: 'تحديد اسم الفئة ونطاق عدد الأفراد من–إلى والكمية المتوفرة لكامل الموسم بكل بساطة.',
+        pauseAfterMs: 1600,
+      },
+      {
+        id: '06c_copy_baskets',
+        type: 'screen',
+        src: 'assets/screens/07.png',
+        title: 'نسخ أنواع القفف من موسم آخر',
+        caption: 'نسخ فئات القفف التي لا تتداخل نطاقاتها تلقائياً من أي موسم سابق بضغطة زر واحدة.',
+        pauseAfterMs: 1600,
+      },
+      {
+        id: '07_basket_cycles',
+        type: 'screen',
+        src: 'assets/screens/08.png',
+        title: 'زمن القفة وعدد الدورات',
+        caption: 'دعم القفة الأسبوعية أو نصف الشهرية أو الشهرية، وضبط عدد الدورات، مع إمكانية نسخ الفئات من موسم سابق.',
+        pauseAfterMs: 1800,
+      },
+      {
+        id: '08_social_cases',
+        type: 'screen',
+        src: 'assets/screens/09.png',
+        title: 'الحالات الاجتماعية والأوزان',
+        caption: 'مرونة كاملة في إضافة أو تعديل الحالات الاجتماعية وتحديد وزن النقاط ولون الشارة لكل حالة.',
+        pauseAfterMs: 1800,
+      },
+      {
+        id: '08b_add_social_case',
+        type: 'screen',
+        src: 'assets/screens/10.png',
+        title: 'إضافة حالة اجتماعية جديدة',
+        caption: 'تحديد اسم الحالة ووزن النقاط وترتيب العرض واختيار لون الشارة المميّز من بين 10 ألوان متناسقة.',
+        pauseAfterMs: 1600,
+      },
+      {
+        id: '09_priority_tiers',
+        type: 'screen',
+        src: 'assets/screens/11.png',
+        title: 'فئات الأولوية وحدود النقاط',
+        caption: 'ضبط حدود النقاط الدنيا وأسماء الفئات وألوانها مع إعادة تصنيف لحظي لجميع الأسر عند أي تعديل.',
+        pauseAfterMs: 1800,
+      },
+      {
+        id: '09b_add_priority_tier',
+        type: 'screen',
+        src: 'assets/screens/12.png',
+        title: 'إضافة فئة أولوية جديدة',
+        caption: 'تحديد اسم الفئة والحد الأدنى للنقاط مع منع التكرار بين فئتين واختيار اللون لتمييزها بصرياً.',
+        pauseAfterMs: 1600,
+      },
+      {
+        id: '10_seasons',
+        type: 'screen',
+        src: 'assets/screens/13.png',
+        title: 'إدارة المواسم والترحيل',
+        caption: 'فتح مواسم جديدة وترحيل قوائم الأسر وحالاتها تلقائياً مع تصفير حالة التسليم دون إعادة الإدخال.',
+        pauseAfterMs: 1800,
+      },
+      {
+        id: '10b_new_season_modal',
+        type: 'screen',
+        src: 'assets/screens/14.png',
+        title: 'فتح موسم جديد وترحيل الأسر',
+        caption: 'إدخال اسم الموسم والسنة وزمن القفة وعدد الدورات مع خيار الترحيل التلقائي لجميع الأسر من الموسم الحالي.',
+        pauseAfterMs: 1700,
+      },
+      {
+        id: '11_gaps',
+        type: 'screen',
+        src: 'assets/screens/21.png',
+        title: 'فحص الفجوات والترقيم التسلسلي',
+        caption: 'كشف دقيق عن الأرقام الشاغرة والمتخلفة دون المساس بتطابق الملفات الورقية.',
+        pauseAfterMs: 1800,
+      },
+      {
+        id: '12_printing',
+        type: 'screen',
+        src: 'assets/screens/15.png',
+        title: 'الطباعة والتقارير الرسمية (A4)',
+        caption: 'محضر التوزيع الميداني، استمارة قفة رمضان، والتقرير الإحصائي الختامي بقوالب A4 موفّرة للحبر.',
+        pauseAfterMs: 1800,
+      },
+      {
+        id: '12b_printing_bottom',
+        type: 'screen',
+        src: 'assets/screens/16.png',
+        title: 'اتجاه الصفحة والتصدير للمحفظة',
+        caption: 'اختيار الاتجاه أفقياً أو عمودياً، وطباعة استمارات فارغة للملء اليدوي، وتصدير متوافق مع برنامج المحفظة.',
+        pauseAfterMs: 1700,
+      },
+      {
+        id: '13_backup',
+        type: 'screen',
+        src: 'assets/screens/17.png',
+        title: 'النسخ الاحتياطي المشفر والأمان',
+        caption: 'حماية محلية بتشفير AES-256-GCM وبصمة SHA-256 مع إنشاء نسخة وقائية تلقائية قبل كل استرجاع.',
+        pauseAfterMs: 1800,
+      },
+      {
+        id: '14_settings',
+        type: 'screen',
+        src: 'assets/screens/18.png',
+        title: 'إعدادات هوية الجمعية',
+        caption: 'تخصيص اسم الجمعية وشعارها الرسمي وأسطر الترويسة التي تظهر تلقائياً في الشريط الجانبي والمطبوعات.',
+        pauseAfterMs: 1800,
+      },
+      {
+        id: '14b_settings_bottom',
+        type: 'screen',
+        src: 'assets/screens/19.png',
+        title: 'معاينة الترويسة والموسم النشط',
+        caption: 'كتابة أسطر الترويسة الرسمية سطراً لكل وصف مع معاينة فورية للطباعة واختيار الموسم النشط.',
+        pauseAfterMs: 1600,
+      },
+      {
+        id: '15_help',
+        type: 'screen',
+        src: 'assets/screens/20.png',
+        title: 'مركز المساعدة ودليل الاستخدام',
+        caption: 'دليل استخدام شامل مع بحث فوري واختصارات لوحة المفاتيح لمساعدة كل أعضاء الفريق.',
+        pauseAfterMs: 2000,
+      },
+      {
+        id: '16_outro',
+        type: 'hero',
+        title: 'الخاتمة',
+        badge: 'شكراً لمتابعتكم',
+        heroTitle: 'دقةٌ في التنظيم.. وعدالةٌ في التوزيع',
+        heroSub: 'منظومة تسيير توزيع قفة رمضان — أمانٌ كامل لبياناتكم بدون إنترنت. نتمنى لكم موسماً عامراً بالخير والعطاء.',
+        pills: ['جاهز للعمل على Windows', 'تحديثات وتقارير فورية', 'نسخ احتياطي مشفر'],
+        caption: 'منظومة تسيير توزيع قفة رمضان — دقة في التنظيم، عدالة في التوزيع، وأمان كامل لبياناتكم بدون إنترنت.',
+        pauseAfterMs: 4500,
+      },
+    ];
+
+    // DOM elements
+    const slidesContainer = document.getElementById('slidesContainer');
+    const drawerList = document.getElementById('drawerList');
+    const headerTitle = document.getElementById('headerTitle');
+    const slideCounter = document.getElementById('slideCounter');
+    const captionBar = document.getElementById('captionBar');
+    const captionText = document.getElementById('captionText');
+    const progressFill = document.getElementById('progressFill');
+    const progressTrack = document.getElementById('progressTrack');
+    const startOverlay = document.getElementById('startOverlay');
+    const startBtn = document.getElementById('startBtn');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const playPauseBtn = document.getElementById('playPauseBtn');
+    const replayBtn = document.getElementById('replayBtn');
+    const autoAdvanceBtn = document.getElementById('autoAdvanceBtn');
+    const captionsBtn = document.getElementById('captionsBtn');
+    const drawerBtn = document.getElementById('drawerBtn');
+    const closeDrawerBtn = document.getElementById('closeDrawerBtn');
+    const drawer = document.getElementById('drawer');
+    const fullscreenBtn = document.getElementById('fullscreenBtn');
+    const musicVolSlider = document.getElementById('musicVolSlider');
+    const voiceVolSlider = document.getElementById('voiceVolSlider');
+    const duckBadge = document.getElementById('duckBadge');
+    const duckLabel = document.getElementById('duckLabel');
+    const controls = document.getElementById('controls');
+    const stage = document.getElementById('stage');
+
+    const bgMusic = document.getElementById('bgMusic');
+    const voiceAudio = document.getElementById('voiceAudio');
+
+    // State
+    let currentIndex = 0;
+    let isStarted = false;
+    let isPlaying = false;
+    let autoAdvance = true;
+    let showCaptions = true;
+    let advanceTimer = null;
+    let introTimer = null;
+    let idleTimer = null;
+
+    // Smooth Audio Ducking Engine (works on file:// and http:// alike!)
+    let currentMusicVol = 0.0;
+    let targetMusicVol = 0.0;
+    let lastFrameTime = performance.now();
+    const DUCK_MULTIPLIER = 0.14;  // Soft background under voice (~8-11% real vol)
+    const IDLE_MULTIPLIER = 0.62;  // Swells up gracefully during pauses/intro/outro
+
+    function updateDucking(now) {
+      const dt = Math.min(0.1, (now - lastFrameTime) / 1000);
+      lastFrameTime = now;
+
+      const userMusicMax = parseFloat(musicVolSlider.value) || 0;
+      const voiceSpeaking = isPlaying && !voiceAudio.paused && !voiceAudio.ended && voiceAudio.currentTime > 0;
+
+      if (!isStarted || !isPlaying) {
+        targetMusicVol = 0;
+      } else if (voiceSpeaking) {
+        targetMusicVol = userMusicMax * DUCK_MULTIPLIER;
+      } else {
+        targetMusicVol = userMusicMax * IDLE_MULTIPLIER;
+      }
+
+      // Faster gentle duck down (attack ~0.35s), slower lush swell up (release ~1.15s)
+      const smoothingRate = targetMusicVol < currentMusicVol ? 4.2 : 1.55;
+      const alpha = 1 - Math.exp(-smoothingRate * dt);
+      currentMusicVol += (targetMusicVol - currentMusicVol) * alpha;
+      bgMusic.volume = Math.max(0, Math.min(1, currentMusicVol));
+
+      // Update ducking badge visual
+      if (voiceSpeaking) {
+        duckBadge.classList.remove('swelling');
+        duckLabel.textContent = 'موسيقى منخفضة أثناء الشرح';
+      } else if (isPlaying) {
+        duckBadge.classList.add('swelling');
+        duckLabel.textContent = 'موسيقى مرتفعة بسلاسة';
+      } else {
+        duckBadge.classList.remove('swelling');
+        duckLabel.textContent = 'متوقف مؤقتاً';
+      }
+
+      requestAnimationFrame(updateDucking);
+    }
+    requestAnimationFrame(updateDucking);
+
+    // Build slides & drawer
+    SLIDES.forEach((s, i) => {
+      const el = document.createElement('section');
+      el.className = `slide ${s.type === 'hero' ? 'slide-hero' : 'slide-screen'}`;
+      el.dataset.index = i;
+
+      if (s.type === 'hero') {
+        el.innerHTML = `
+          <img class="hero-bg" src="assets/splash-bg.jpg" alt="" />
+          <div class="hero-overlay"></div>
+          <div class="hero-content">
+            <img class="hero-logo" src="assets/app-icon.png" alt="شعار منظومة قفة رمضان" />
+            <div class="hero-badge">${s.badge}</div>
+            <h2 class="hero-title">${s.heroTitle}</h2>
+            <p class="hero-sub">${s.heroSub}</p>
+            <div class="hero-pills">
+              ${s.pills.map(p => `<span class="pill">${p}</span>`).join('')}
+            </div>
+          </div>
+        `;
+      } else {
+        el.innerHTML = `
+          <div class="ambient-glow"></div>
+          <div class="screen-frame">
+            <img src="${s.src}" alt="${s.title}" />
+          </div>
+        `;
+      }
+      slidesContainer.appendChild(el);
+
+      const dItem = document.createElement('button');
+      dItem.className = 'drawer-item';
+      dItem.innerHTML = `<span class="drawer-num">${i + 1}</span><span>${s.title}</span>`;
+      dItem.addEventListener('click', () => {
+        drawer.classList.remove('open');
+        goToSlide(i, true);
+      });
+      drawerList.appendChild(dItem);
+    });
+
+    function clearTimers() {
+      if (advanceTimer) { clearTimeout(advanceTimer); advanceTimer = null; }
+      if (introTimer) { clearTimeout(introTimer); introTimer = null; }
+    }
+
+    function updateUI() {
+      const slide = SLIDES[currentIndex];
+      document.querySelectorAll('.slide').forEach((el, idx) => {
+        el.classList.toggle('active', idx === currentIndex);
+      });
+      document.querySelectorAll('.drawer-item').forEach((el, idx) => {
+        el.classList.toggle('active', idx === currentIndex);
+      });
+      headerTitle.textContent = slide.title;
+      slideCounter.textContent = `${currentIndex + 1} / ${SLIDES.length}`;
+      captionText.textContent = slide.caption;
+      progressFill.style.width = `${((currentIndex + 1) / SLIDES.length) * 100}%`;
+      playPauseBtn.textContent = isPlaying ? '⏸' : '▶';
+      playPauseBtn.classList.toggle('active', isPlaying);
+    }
+
+    function goToSlide(index, shouldPlayVoice = true) {
+      clearTimers();
+      currentIndex = (index + SLIDES.length) % SLIDES.length;
+      const slide = SLIDES[currentIndex];
+
+      voiceAudio.pause();
+      voiceAudio.currentTime = 0;
+      voiceAudio.src = `audio/${slide.id}.mp3`;
+      voiceAudio.volume = parseFloat(voiceVolSlider.value) || 1;
+      updateUI();
+
+      if (shouldPlayVoice && isPlaying) {
+        const delay = slide.introPauseMs || 350;
+        introTimer = setTimeout(() => {
+          if (isPlaying) {
+            voiceAudio.play().catch(() => {});
+          }
+        }, delay);
+      }
+    }
+
+    voiceAudio.addEventListener('ended', () => {
+      if (!isPlaying) return;
+      const slide = SLIDES[currentIndex];
+      const pauseMs = slide.pauseAfterMs || 1800;
+      if (autoAdvance && currentIndex < SLIDES.length - 1) {
+        // Music smoothly swells during pauseMs!
+        advanceTimer = setTimeout(() => {
+          if (isPlaying) goToSlide(currentIndex + 1, true);
+        }, pauseMs);
+      } else if (currentIndex === SLIDES.length - 1) {
+        // Keep music softly playing on the outro for pauseMs, then pause gently
+        advanceTimer = setTimeout(() => {
+          isPlaying = false;
+          updateUI();
+        }, pauseMs);
+      }
+    });
+
+    function startPresentation() {
+      isStarted = true;
+      isPlaying = true;
+      startOverlay.classList.add('hide');
+      bgMusic.play().catch(() => {});
+      goToSlide(0, true);
+      resetIdleTimer();
+    }
+
+    function togglePlayPause() {
+      if (!isStarted) {
+        startPresentation();
+        return;
+      }
+      isPlaying = !isPlaying;
+      if (isPlaying) {
+        bgMusic.play().catch(() => {});
+        if (voiceAudio.ended) {
+          goToSlide(currentIndex, true);
+        } else {
+          voiceAudio.play().catch(() => {});
+        }
+      } else {
+        clearTimers();
+        voiceAudio.pause();
+      }
+      updateUI();
+      resetIdleTimer();
+    }
+
+    function resetIdleTimer() {
+      controls.classList.remove('idle');
+      if (idleTimer) clearTimeout(idleTimer);
+      if (isPlaying && !drawer.classList.contains('open')) {
+        idleTimer = setTimeout(() => {
+          controls.classList.add('idle');
+        }, 3200);
+      }
+    }
+
+    // Event bindings
+    startBtn.addEventListener('click', startPresentation);
+    playPauseBtn.addEventListener('click', togglePlayPause);
+    prevBtn.addEventListener('click', () => { goToSlide(currentIndex - 1, isPlaying); resetIdleTimer(); });
+    nextBtn.addEventListener('click', () => { goToSlide(currentIndex + 1, isPlaying); resetIdleTimer(); });
+    replayBtn.addEventListener('click', () => {
+      isStarted = true;
+      isPlaying = true;
+      bgMusic.currentTime = 0;
+      bgMusic.play().catch(() => {});
+      goToSlide(0, true);
+      resetIdleTimer();
+    });
+
+    autoAdvanceBtn.addEventListener('click', () => {
+      autoAdvance = !autoAdvance;
+      autoAdvanceBtn.classList.toggle('active', autoAdvance);
+      resetIdleTimer();
+    });
+
+    captionsBtn.addEventListener('click', () => {
+      showCaptions = !showCaptions;
+      captionsBtn.classList.toggle('active', showCaptions);
+      captionBar.classList.toggle('hidden', !showCaptions);
+      resetIdleTimer();
+    });
+
+    drawerBtn.addEventListener('click', () => {
+      drawer.classList.toggle('open');
+      controls.classList.remove('idle');
+    });
+    closeDrawerBtn.addEventListener('click', () => {
+      drawer.classList.remove('open');
+      resetIdleTimer();
+    });
+
+    voiceVolSlider.addEventListener('input', () => {
+      voiceAudio.volume = parseFloat(voiceVolSlider.value) || 0;
+    });
+
+    progressTrack.addEventListener('click', (e) => {
+      const rect = progressTrack.getBoundingClientRect();
+      // RTL progress click (right to left)
+      const ratio = (rect.right - e.clientX) / rect.width;
+      const idx = Math.max(0, Math.min(SLIDES.length - 1, Math.floor(ratio * SLIDES.length)));
+      goToSlide(idx, isPlaying);
+      resetIdleTimer();
+    });
+
+    fullscreenBtn.addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        stage.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    });
+
+    stage.addEventListener('mousemove', resetIdleTimer);
+    stage.addEventListener('click', (e) => {
+      if (e.target.closest('.controls, .drawer, .start-overlay')) return;
+      resetIdleTimer();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (!isStarted && (e.code === 'Space' || e.code === 'Enter')) {
+        e.preventDefault();
+        startPresentation();
+        return;
+      }
+      if (e.code === 'Space') {
+        e.preventDefault();
+        togglePlayPause();
+      } else if (e.code === 'ArrowLeft') {
+        // In RTL, left arrow moves forward
+        goToSlide(currentIndex + 1, isPlaying);
+        resetIdleTimer();
+      } else if (e.code === 'ArrowRight') {
+        // In RTL, right arrow moves backward
+        goToSlide(currentIndex - 1, isPlaying);
+        resetIdleTimer();
+      } else if (e.key === 'f' || e.key === 'F') {
+        fullscreenBtn.click();
+      } else if (e.key === 'c' || e.key === 'C') {
+        captionsBtn.click();
+      } else if (e.key === 'm' || e.key === 'M') {
+        drawerBtn.click();
+      } else if (e.key === 'r' || e.key === 'R') {
+        replayBtn.click();
+      } else if (e.key === 'Escape') {
+        drawer.classList.remove('open');
+      }
+    });
+
+    // Initial render
+    updateUI();
+  </script>
+</body>
+</html>

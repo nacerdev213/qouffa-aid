@@ -9,10 +9,10 @@ import {
   Globe,
   Github,
   Copy,
-  MoonStar,
   ShieldCheck,
   Cpu,
 } from 'lucide-vue-next'
+import appIcon from '../assets/app-icon.png'
 
 const props = defineProps({
   open: {
@@ -25,7 +25,7 @@ const emit = defineEmits(['close'])
 
 // بيانات المطور والدعم الفني — قابلة للتخصيص السريع
 const developerProfile = {
-  appName: 'منظومة تسيير توزيع قفة رمضان',
+  appName: 'نظام توزيع القفة التضامنية',
   codeName: 'qouffa-aid',
   version: 'v1.0.0',
   developerName: 'نصرالدين حداد',
@@ -53,7 +53,7 @@ const developerProfile = {
     {
       id: 'github',
       label: 'مستودع المشروع',
-      value: 'https://github.com/qouffa-aid/qouffa-aid',
+      value: 'https://github.com/nacerdev213/qouffa-aid',
       icon: Github,
     },
   ],
@@ -132,8 +132,8 @@ onUnmounted(() => {
 
           <div class="flex items-center gap-4">
             <div
-              class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-gold-400 to-gold-600 text-brand-900 shadow-lg">
-              <MoonStar class="w-8 h-8" />
+              class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl overflow-hidden bg-brand-950 ring-1 ring-gold-400/40 shadow-sm">
+              <img :src="appIcon" alt="شعار نظام توزيع القفة التضامنية" class="h-full w-full rounded-xl object-cover shadow-sm" />
             </div>
             <div class="min-w-0">
               <div class="flex items-center gap-2 flex-wrap">
@@ -202,6 +202,12 @@ onUnmounted(() => {
               </button>
             </div>
           </div>
+
+          <!-- Usage notice -->
+          <p
+            class="rounded-xl border border-gold-200/80 bg-gold-50/70 px-3.5 py-2.5 text-[11px] sm:text-xs leading-relaxed text-slate-700">
+            هذا البرنامج مجاني ومفتوح الاستخدام للجمعيات واللجان الخيرية. للتطوير أو التخصيص أو بناء أنظمة مشابهة، يُرجى التواصل مباشرة عبر البيانات أعلاه. (المطور لا يجمع أي تبرعات ولا يمثّل أي جمعية).
+          </p>
         </div>
 
         <!-- Footer -->

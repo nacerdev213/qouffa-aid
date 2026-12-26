@@ -13,13 +13,30 @@
     "windows": [
       {
         "label": "main",
-        "title": "منظومة تسيير توزيع قفة رمضان",
+        "title": "نظام توزيع القفة التضامنية",
         "width": 1280,
         "height": 800,
         "minWidth": 1024,
         "minHeight": 640,
         "center": true,
-        "resizable": true
+        "resizable": true,
+        "visible": false,
+        "backgroundColor": "#f8fafc",
+        "theme": "Light"
+      },
+      {
+        "label": "splashscreen",
+        "title": "نظام توزيع القفة التضامنية",
+        "url": "splashscreen.html",
+        "width": 640,
+        "height": 360,
+        "center": true,
+        "decorations": false,
+        "resizable": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "visible": true,
+        "backgroundColor": "#064e3b"
       }
     ],
     "security": {
@@ -30,12 +47,16 @@
     "active": true,
     "targets": ["nsis", "msi"],
     "category": "Utility",
-    "shortDescription": "منظومة تسيير توزيع قفة رمضان — Ramadan Aid Distribution Manager",
+    "shortDescription": "نظام توزيع القفة التضامنية — Solidarity Aid Distribution Manager",
     "longDescription": "تطبيق مكتبي محلي بالكامل (100% Offline) للجمعيات الخيرية لتنظيم ملفات الأسر المستفيدة، حساب الأولوية، إدارة المواسم، استيراد وتصدير Excel، الطباعة الرسمية A4، والنسخ الاحتياطي المشفر.",
     "copyright": "© 2026 qouffa-aid",
     "icon": [
-      "icons/icon.png",
-      "icons/icon.ico"
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico",
+      "icons/icon.png"
     ]
   }
 }

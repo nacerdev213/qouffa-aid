@@ -60,16 +60,44 @@ export const useSeasonsStore = defineStore('seasons', () => {
     }
   }
 
-  async function createSeason(name, year, migrateFromId = null) {
+  async function createSeason(
+    name,
+    year,
+    migrateFromId = null,
+    basketPeriod = 'monthly',
+    cyclesCount = 1
+  ) {
     error.value = ''
     try {
       const created = await invoke('create_season', {
         name: String(name || '').trim(),
         year: Number(year),
         migrateFromId: migrateFromId || null,
+        basketPeriod: basketPeriod || 'monthly',
+        cyclesCount: Number(cyclesCount) >= 1 ? Number(cyclesCount) : 1,
       })
       await fetchSeasons()
       return { ok: true, data: created }
+    } catch (err) {
+      const msg = String(err)
+      error.value = msg
+      return { ok: false, error: msg }
+    }
+  }
+
+  async function updateSeasonPeriod(seasonId, basketPeriod, cyclesCount) {
+    error.value = ''
+    try {
+      const updated = await invoke('update_season_period', {
+        id: seasonId,
+        basketPeriod,
+        cyclesCount: Number(cyclesCount),
+      })
+      const idx = seasons.value.findIndex((s) => s.id === updated.id)
+      if (idx >= 0) {
+        seasons.value[idx] = updated
+      }
+      return { ok: true, data: updated }
     } catch (err) {
       const msg = String(err)
       error.value = msg
@@ -99,6 +127,7 @@ export const useSeasonsStore = defineStore('seasons', () => {
     fetchSeasons,
     setActiveSeason,
     createSeason,
+    updateSeasonPeriod,
     deleteSeason,
   }
 })

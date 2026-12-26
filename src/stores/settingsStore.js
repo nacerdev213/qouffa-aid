@@ -12,6 +12,7 @@ export const useSettingsStore = defineStore('settings', () => {
     email: '',
     address: '',
     logo_filename: '',
+    header_lines: '',
     active_season_id: null,
     updated_at: '',
   })

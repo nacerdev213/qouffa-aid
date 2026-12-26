@@ -1,7 +1,7 @@
 [package]
 name = "qouffa-aid"
 version = "1.0.0"
-description = "منظومة تسيير توزيع قفة رمضان"
+description = "نظام توزيع القفة التضامنية"
 authors = ["qouffa-aid"]
 edition = "2021"
 

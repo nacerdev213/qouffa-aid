@@ -9,9 +9,40 @@ pub struct Season {
     pub id: String,
     pub name: String,
     pub year: i64,
+    pub basket_period: String,
+    pub cycles_count: i64,
     pub created_at: String,
     pub families_count: i64,
     pub delivered_count: i64,
+}
+
+fn normalize_period_and_cycles(
+    basket_period: Option<String>,
+    cycles_count: Option<i64>,
+) -> Result<(String, i64), String> {
+    let period = basket_period
+        .unwrap_or_else(|| "monthly".to_string())
+        .trim()
+        .to_lowercase();
+
+    let default_cycles = match period.as_str() {
+        "weekly" => 4,
+        "biweekly" => 2,
+        "monthly" => 1,
+        _ => {
+            return Err(
+                "زمن القفة غير صالح. القيم المسموحة: أسبوعية (weekly) أو نصف شهرية (biweekly) أو شهرية (monthly)."
+                    .to_string(),
+            )
+        }
+    };
+
+    let cycles = cycles_count.unwrap_or(default_cycles);
+    if cycles < 1 {
+        return Err("عدد الدورات يجب أن يكون 1 على الأقل.".to_string());
+    }
+
+    Ok((period, cycles))
 }
 
 #[tauri::command]
@@ -48,7 +79,10 @@ pub fn list_seasons(
 
     let mut stmt = conn
         .prepare(
-            "SELECT s.id, s.name, s.year, COALESCE(s.created_at, ''),
+            "SELECT s.id, s.name, s.year,
+                    COALESCE(s.basket_period, 'monthly'),
+                    COALESCE(s.cycles_count, 1),
+                    COALESCE(s.created_at, ''),
                     COUNT(f.id) AS families_count,
                     COALESCE(SUM(CASE WHEN f.distribution_status = 'delivered' THEN 1 ELSE 0 END), 0) AS delivered_count
              FROM seasons s
@@ -64,9 +98,11 @@ pub fn list_seasons(
                 id: row.get(0)?,
                 name: row.get(1)?,
                 year: row.get(2)?,
-                created_at: row.get(3)?,
-                families_count: row.get(4)?,
-                delivered_count: row.get(5)?,
+                basket_period: row.get(3)?,
+                cycles_count: row.get(4)?,
+                created_at: row.get(5)?,
+                families_count: row.get(6)?,
+                delivered_count: row.get(7)?,
             })
         })
         .map_err(|e| format!("تعذر جلب المواسم: {e}"))?;
@@ -85,6 +121,8 @@ pub fn create_season(
     name: String,
     year: i64,
     migrate_from_id: Option<String>,
+    basket_period: Option<String>,
+    cycles_count: Option<i64>,
 ) -> Result<Season, String> {
     let trimmed_name = name.trim().to_string();
     if trimmed_name.is_empty() {
@@ -93,6 +131,7 @@ pub fn create_season(
     if year < 1900 || year > 3000 {
         return Err("يرجى إدخال سنة صالحة للموسم.".to_string());
     }
+    let (period, cycles) = normalize_period_and_cycles(basket_period, cycles_count)?;
 
     let mut conn = db
         .0
@@ -105,8 +144,8 @@ pub fn create_season(
 
     let new_season_id = Uuid::new_v4().to_string();
     tx.execute(
-        "INSERT INTO seasons (id, name, year) VALUES (?1, ?2, ?3)",
-        params![&new_season_id, &trimmed_name, year],
+        "INSERT INTO seasons (id, name, year, basket_period, cycles_count) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![&new_season_id, &trimmed_name, year, &period, cycles],
     )
     .map_err(|e| format!("تعذر إنشاء الموسم الجديد: {e}"))?;
 
@@ -253,10 +292,72 @@ pub fn create_season(
         id: new_season_id,
         name: trimmed_name,
         year,
+        basket_period: period,
+        cycles_count: cycles,
         created_at,
         families_count: migrated_count,
         delivered_count: 0,
     })
+}
+
+#[tauri::command]
+pub fn update_season_period(
+    db: State<'_, Database>,
+    id: String,
+    basket_period: String,
+    cycles_count: i64,
+) -> Result<Season, String> {
+    let target_id = id.trim().to_string();
+    if target_id.is_empty() {
+        return Err("معرف الموسم غير صالح.".to_string());
+    }
+    let (period, cycles) = normalize_period_and_cycles(Some(basket_period), Some(cycles_count))?;
+
+    let conn = db
+        .0
+        .lock()
+        .map_err(|_| "تعذر الوصول إلى قاعدة البيانات".to_string())?;
+
+    let updated = conn
+        .execute(
+            "UPDATE seasons SET basket_period = ?1, cycles_count = ?2 WHERE id = ?3",
+            params![&period, cycles, &target_id],
+        )
+        .map_err(|e| format!("تعذر تحديث زمن القفة للموسم: {e}"))?;
+
+    if updated == 0 {
+        return Err("الموسم غير موجود.".to_string());
+    }
+
+    let season = conn
+        .query_row(
+            "SELECT s.id, s.name, s.year,
+                    COALESCE(s.basket_period, 'monthly'),
+                    COALESCE(s.cycles_count, 1),
+                    COALESCE(s.created_at, ''),
+                    COUNT(f.id) AS families_count,
+                    COALESCE(SUM(CASE WHEN f.distribution_status = 'delivered' THEN 1 ELSE 0 END), 0) AS delivered_count
+             FROM seasons s
+             LEFT JOIN families f ON f.season_id = s.id
+             WHERE s.id = ?1
+             GROUP BY s.id",
+            params![&target_id],
+            |row| {
+                Ok(Season {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    year: row.get(2)?,
+                    basket_period: row.get(3)?,
+                    cycles_count: row.get(4)?,
+                    created_at: row.get(5)?,
+                    families_count: row.get(6)?,
+                    delivered_count: row.get(7)?,
+                })
+            },
+        )
+        .map_err(|e| format!("تعذر قراءة بيانات الموسم بعد التحديث: {e}"))?;
+
+    Ok(season)
 }
 
 #[tauri::command]

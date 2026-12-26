@@ -53,8 +53,8 @@
 
 /* Official A4 ink-saving RTL print layout */
 @page {
-  size: A4;
-  margin: 12mm;
+  size: A4 portrait;
+  margin: 0 !important;
 }
 
 .print-only {
@@ -95,6 +95,10 @@
     border-collapse: collapse !important;
   }
 
+  #print-area thead {
+    display: table-header-group;
+  }
+
   #print-area th,
   #print-area td {
     border: 1px solid #334155 !important;
@@ -108,6 +112,25 @@
   #print-area tr {
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+
+  .print-page-break {
+    page-break-after: always;
+    break-after: page;
+  }
+
+  .print-page-break:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  .official-form-page {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    box-sizing: border-box;
+    padding: 12mm 14mm !important;
+    max-height: 297mm;
+    overflow: hidden;
   }
 
   #help-print-area {

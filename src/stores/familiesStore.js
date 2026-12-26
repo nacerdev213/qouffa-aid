@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { useSocialCasesStore } from './socialCasesStore'
+import { usePriorityTiersStore } from './priorityTiersStore'
 import { calculatePriorityScore, getPriorityTier } from '../utils/scoring'
 
 export const useFamiliesStore = defineStore('families', () => {
@@ -47,7 +48,9 @@ export const useFamiliesStore = defineStore('families', () => {
 
   const filteredFamilies = computed(() => {
     const socialCasesStore = useSocialCasesStore()
+    const priorityTiersStore = usePriorityTiersStore()
     const socialCases = socialCasesStore.cases
+    const activeTiers = priorityTiersStore.activeTiers
     const q = searchQuery.value.trim().toLowerCase()
     const hood = neighborhoodFilter.value
     const st = statusFilter.value
@@ -62,7 +65,7 @@ export const useFamiliesStore = defineStore('families', () => {
       }
       if (tierCode !== 'all') {
         const score = calculatePriorityScore(f, socialCases)
-        if (getPriorityTier(score).code !== tierCode) return false
+        if (getPriorityTier(score, activeTiers).code !== tierCode) return false
       }
       if (!q) return true
       return (
@@ -182,6 +185,37 @@ export const useFamiliesStore = defineStore('families', () => {
     }
   }
 
+  async function deliverFamily({
+    id,
+    basket_type_id = '',
+    baskets_count = 1,
+    delivered_at = '',
+    delivered_to = '',
+  }) {
+    saving.value = true
+    error.value = ''
+    try {
+      const saved = await invoke('deliver_family', {
+        id,
+        basketTypeId: String(basket_type_id || '').trim(),
+        basketsCount: Number(baskets_count) || 1,
+        deliveredAt: String(delivered_at || '').trim(),
+        deliveredTo: String(delivered_to || '').trim(),
+      })
+      const idx = families.value.findIndex((f) => f.id === saved.id)
+      if (idx >= 0) {
+        families.value[idx] = saved
+      }
+      return { ok: true, data: saved }
+    } catch (err) {
+      const msg = String(err)
+      error.value = msg
+      return { ok: false, error: msg }
+    } finally {
+      saving.value = false
+    }
+  }
+
   async function bulkUpdateStatus(ids, status, deliveredAt = null) {
     if (!Array.isArray(ids) || ids.length === 0) return { ok: true, count: 0 }
     error.value = ''
@@ -200,6 +234,8 @@ export const useFamiliesStore = defineStore('families', () => {
           distribution_status: status,
           delivered_at: status === 'delivered' ? nowIso : '',
           delivered_to: status === 'delivered' ? f.delivered_to : '',
+          delivered_basket_type_id: status === 'delivered' ? f.delivered_basket_type_id : '',
+          delivered_baskets_count: status === 'delivered' ? f.delivered_baskets_count : 0,
         }
       })
       return { ok: true, count }
@@ -293,6 +329,7 @@ export const useFamiliesStore = defineStore('families', () => {
     filteredFamilies,
     fetchFamilies,
     upsertFamily,
+    deliverFamily,
     deleteFamily,
     bulkUpdateStatus,
     bulkImportFamilies,

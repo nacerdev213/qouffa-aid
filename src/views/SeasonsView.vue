@@ -14,6 +14,11 @@ import {
 } from 'lucide-vue-next'
 import { useSeasonsStore } from '../stores/seasonsStore'
 import { useFamiliesStore } from '../stores/familiesStore'
+import {
+  BASKET_PERIOD_LABELS,
+  getDefaultCyclesForPeriod,
+  getBasketPeriodLabel,
+} from '../stores/basketsStore'
 
 const seasonsStore = useSeasonsStore()
 const familiesStore = useFamiliesStore()
@@ -22,7 +27,14 @@ const modalOpen = ref(false)
 const creating = ref(false)
 const formName = ref('')
 const formYear = ref(new Date().getFullYear())
+const formBasketPeriod = ref('monthly')
+const formCyclesCount = ref(1)
 const migrateFromActive = ref(true)
+
+function selectBasketPeriod(period) {
+  formBasketPeriod.value = period
+  formCyclesCount.value = getDefaultCyclesForPeriod(period)
+}
 
 const activeSeasonName = computed(() => seasonsStore.activeSeason?.name || 'الموسم الحالي')
 const canDelete = computed(() => seasonsStore.seasons.length > 1)
@@ -47,7 +59,9 @@ function formatDate(dateStr) {
 function openCreateModal() {
   const nextYear = (seasonsStore.activeSeason?.year || new Date().getFullYear()) + 1
   formYear.value = nextYear
-  formName.value = `رمضان ${nextYear}`
+  formName.value = `موسم ${nextYear}`
+  formBasketPeriod.value = 'monthly'
+  formCyclesCount.value = 1
   migrateFromActive.value = Boolean(seasonsStore.activeSeasonId)
   modalOpen.value = true
 }
@@ -65,7 +79,19 @@ async function handleCreateSeason() {
     Swal.fire({
       icon: 'warning',
       title: 'بيانات ناقصة',
-      text: 'يرجى إدخال اسم الموسم الرمضاني.',
+      text: 'يرجى إدخال اسم الموسم.',
+      confirmButtonText: 'حسناً',
+      confirmButtonColor: '#047857',
+    })
+    return
+  }
+
+  const cycles = Number(formCyclesCount.value)
+  if (!Number.isInteger(cycles) || cycles < 1) {
+    Swal.fire({
+      icon: 'warning',
+      title: 'قيمة غير صالحة',
+      text: 'عدد الدورات يجب أن يكون عدداً صحيحاً لا يقل عن 1.',
       confirmButtonText: 'حسناً',
       confirmButtonColor: '#047857',
     })
@@ -78,7 +104,13 @@ async function handleCreateSeason() {
       ? seasonsStore.activeSeasonId
       : null
 
-  const res = await seasonsStore.createSeason(name, year, migrateId)
+  const res = await seasonsStore.createSeason(
+    name,
+    year,
+    migrateId,
+    formBasketPeriod.value,
+    cycles
+  )
   creating.value = false
 
   if (!res.ok) {
@@ -191,7 +223,7 @@ async function handleDeleteSeason(season) {
           <CalendarRange class="w-5 h-5" />
         </div>
         <div>
-          <h2 class="text-sm font-bold text-slate-900">المواسم الرمضانية والترحيل السنوي</h2>
+          <h2 class="text-sm font-bold text-slate-900">إدارة المواسم والترحيل</h2>
           <p class="text-xs text-slate-500">
             إجمالي المواسم المسجلة: <strong class="text-slate-800">{{ seasonsStore.seasons.length }}</strong>
             — الموسم النشط حالياً: <strong class="text-brand-700">{{ activeSeasonName }}</strong>
@@ -205,7 +237,7 @@ async function handleDeleteSeason(season) {
         class="inline-flex items-center gap-2 rounded-lg bg-brand-700 hover:bg-brand-800 px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-sm transition-colors"
       >
         <Plus class="w-4 h-4" />
-        <span>فتح موسم رمضاني جديد</span>
+        <span>فتح موسم جديد</span>
       </button>
     </div>
 
@@ -237,6 +269,12 @@ async function handleDeleteSeason(season) {
                 السنة: <strong class="text-slate-700">{{ season.year }}</strong>
                 <span class="mx-1.5 text-slate-300">•</span>
                 تاريخ الإنشاء: <span dir="ltr">{{ formatDate(season.created_at) }}</span>
+              </p>
+              <p class="text-[11px] font-semibold text-gold-700 mt-1">
+                قفة {{ getBasketPeriodLabel(season.basket_period) }}
+                <span class="text-slate-300 mx-1">•</span>
+                <span class="tabular-nums">{{ season.cycles_count || 1 }}</span>
+                {{ Number(season.cycles_count || 1) === 1 ? 'دورة' : 'دورات' }}
               </p>
             </div>
             <span
@@ -328,7 +366,7 @@ async function handleDeleteSeason(season) {
         <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50">
           <div class="flex items-center gap-2">
             <CalendarRange class="w-5 h-5 text-brand-700" />
-            <h3 class="text-sm font-bold text-slate-900">فتح موسم رمضاني جديد</h3>
+            <h3 class="text-sm font-bold text-slate-900">فتح موسم جديد</h3>
           </div>
           <button
             type="button"
@@ -346,7 +384,7 @@ async function handleDeleteSeason(season) {
               v-model="formName"
               type="text"
               required
-              placeholder="مثال: رمضان 1448 هـ - 2027"
+              placeholder="مثال: موسم 2026 أو حملة 2026"
               class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
             />
           </div>
@@ -361,6 +399,41 @@ async function handleDeleteSeason(season) {
               max="3000"
               class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
             />
+          </div>
+
+          <div class="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+            <label class="block text-xs font-bold text-slate-700">زمن القفة</label>
+            <div class="grid grid-cols-3 gap-2">
+              <button
+                v-for="(label, key) in BASKET_PERIOD_LABELS"
+                :key="key"
+                type="button"
+                @click="selectBasketPeriod(key)"
+                :class="[
+                  'rounded-lg border px-2.5 py-2 text-xs font-bold transition-colors',
+                  formBasketPeriod === key
+                    ? 'border-brand-600 bg-brand-50 text-brand-800 ring-1 ring-brand-600'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
+                ]"
+              >
+                {{ label }}
+              </button>
+            </div>
+            <div class="pt-1 flex items-center justify-between gap-3">
+              <label class="text-xs font-semibold text-slate-600 whitespace-nowrap">
+                عدد الدورات
+              </label>
+              <input
+                v-model.number="formCyclesCount"
+                type="number"
+                required
+                min="1"
+                class="w-24 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-bold text-center text-slate-900 tabular-nums focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+              />
+            </div>
+            <p class="text-[11px] text-slate-500">
+              الافتراضي: أسبوعية (4 أو 5) • نصف شهرية (2) • شهرية (1).
+            </p>
           </div>
 
           <label

@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, nextTick } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import Swal from 'sweetalert2'
 import {
   Search,
@@ -11,41 +11,168 @@ import {
   RotateCcw,
   UserPlus,
   FileSpreadsheet,
+  FileText,
+  BarChart3,
   Download,
   Printer,
+  X,
+  CheckSquare,
+  Hash,
+  Award,
+  RectangleHorizontal,
+  RectangleVertical,
+  Filter,
 } from 'lucide-vue-next'
 import { useFamiliesStore } from '../stores/familiesStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useSeasonsStore } from '../stores/seasonsStore'
 import { useSocialCasesStore } from '../stores/socialCasesStore'
+import { usePriorityTiersStore } from '../stores/priorityTiersStore'
+import { useBasketsStore } from '../stores/basketsStore'
 import {
   calculatePriorityScore,
   getPriorityTier,
   getCaseColorMeta,
-  PRIORITY_TIERS,
 } from '../utils/scoring'
-import { exportFamiliesToExcel } from '../utils/excel'
+import { exportFamiliesToExcel, exportFamiliesForMahfedha } from '../utils/excel'
 import FamilyFormModal from '../components/FamilyFormModal.vue'
+import DeliverBasketModal from '../components/DeliverBasketModal.vue'
 import ImportExcelModal from '../components/ImportExcelModal.vue'
 import FamilyFormPrint from '../components/print/FamilyFormPrint.vue'
 import DistributionRegisterPrint from '../components/print/DistributionRegisterPrint.vue'
+import SummaryReportPrint from '../components/print/SummaryReportPrint.vue'
+
+const SELECTED_IDS_KEY = 'qouffa_selected_family_ids'
+const ORIENTATION_STYLE_ID = 'qouffa-dynamic-page-orientation'
 
 const familiesStore = useFamiliesStore()
 const settingsStore = useSettingsStore()
 const seasonsStore = useSeasonsStore()
 const socialCasesStore = useSocialCasesStore()
+const priorityTiersStore = usePriorityTiersStore()
+const basketsStore = useBasketsStore()
 
 const selectedIds = ref([])
 const modalOpen = ref(false)
+const deliverModalOpen = ref(false)
+const deliveringFamily = ref(null)
 const importModalOpen = ref(false)
 const editingFamily = ref(null)
 const exporting = ref(false)
+const exportingMahfedha = ref(false)
 
-// Print state
-const printMode = ref('list') // list | single
-const printFamily = ref(null)
-const printAvatarDataUri = ref('')
+// Print Options Modal state
+const printModalOpen = ref(false)
+const printDocType = ref('register') // register | forms | summary
+const printScope = ref('all') // all | selected | range | priority
+const printRangeFrom = ref(1)
+const printRangeTo = ref(1)
+const printPriorityLimitMode = ref('all') // all | custom
+const printPriorityLimit = ref(50)
+const printDeliveryFilter = ref('all') // all | pending | delivered
+const printOrientation = ref('landscape') // landscape | portrait
+const preparingPrint = ref(false)
+
+// Direct single-family quick print state
+const quickSingleFamily = ref(null)
 const printLogoDataUri = ref('')
+
+// Sync selectedIds to sessionStorage for ReportsView
+watch(
+  selectedIds,
+  (ids) => {
+    try {
+      sessionStorage.setItem(SELECTED_IDS_KEY, JSON.stringify(ids))
+    } catch {
+      // ignore storage errors
+    }
+  },
+  { deep: true }
+)
+
+watch(printDocType, (val) => {
+  printOrientation.value = val === 'register' ? 'landscape' : 'portrait'
+})
+
+const serialBounds = computed(() => {
+  if (familiesStore.families.length === 0) return { min: 1, max: 1 }
+  let min = Infinity
+  let max = -Infinity
+  for (const f of familiesStore.families) {
+    const s = Number(f.serial)
+    if (!Number.isFinite(s)) continue
+    if (s < min) min = s
+    if (s > max) max = s
+  }
+  return min === Infinity ? { min: 1, max: 1 } : { min, max }
+})
+
+const printBaseByDelivery = computed(() => {
+  let list = [...familiesStore.families].sort((a, b) => Number(a.serial) - Number(b.serial))
+  if (printDocType.value === 'register') {
+    list = list.filter((f) => f.distribution_status !== 'rejected')
+  }
+  if (printDeliveryFilter.value === 'pending') {
+    list = list.filter((f) => f.distribution_status === 'pending')
+  } else if (printDeliveryFilter.value === 'delivered') {
+    list = list.filter((f) => f.distribution_status === 'delivered')
+  }
+  return list
+})
+
+const printTargetFamilies = computed(() => {
+  let list = printBaseByDelivery.value
+  if (printScope.value === 'selected') {
+    const set = new Set(selectedIds.value)
+    list = list.filter((f) => set.has(f.id))
+  } else if (printScope.value === 'range') {
+    const from = Math.min(Number(printRangeFrom.value) || 0, Number(printRangeTo.value) || 0)
+    const to = Math.max(Number(printRangeFrom.value) || 0, Number(printRangeTo.value) || 0)
+    list = list.filter((f) => Number(f.serial) >= from && Number(f.serial) <= to)
+  } else if (printScope.value === 'priority') {
+    const cases = socialCasesStore.cases
+    list = [...list].sort((a, b) => {
+      const diff = calculatePriorityScore(b, cases) - calculatePriorityScore(a, cases)
+      return diff !== 0 ? diff : Number(a.serial) - Number(b.serial)
+    })
+    if (printPriorityLimitMode.value === 'custom') {
+      const limit = Math.max(1, Math.floor(Number(printPriorityLimit.value) || 1))
+      list = list.slice(0, limit)
+    }
+  }
+  return list
+})
+
+const printTargetMembers = computed(() =>
+  printTargetFamilies.value.reduce((s, f) => s + (Number(f.members_count) || 0), 0)
+)
+
+const printRegisterSubtitle = computed(() => {
+  const parts = []
+  if (printScope.value === 'range') {
+    parts.push(`نطاق الملفات: من ${printRangeFrom.value} إلى ${printRangeTo.value}`)
+  } else if (printScope.value === 'priority') {
+    parts.push('مرتبة تنازلياً حسب الأولوية')
+  } else if (printScope.value === 'selected') {
+    parts.push('قائمة محددة يدوياً')
+  }
+  if (printDeliveryFilter.value === 'pending') parts.push('قيد الانتظار فقط')
+  else if (printDeliveryFilter.value === 'delivered') parts.push('المسلّمون فقط')
+  return parts.join(' • ')
+})
+
+function applyDynamicPageOrientation(orient) {
+  removeDynamicPageOrientation()
+  const style = document.createElement('style')
+  style.id = ORIENTATION_STYLE_ID
+  style.textContent = `@media print { @page { size: A4 ${orient}; margin: 0 !important; } }`
+  document.head.appendChild(style)
+}
+
+function removeDynamicPageOrientation() {
+  const existing = document.getElementById(ORIENTATION_STYLE_ID)
+  if (existing) existing.remove()
+}
 
 async function ensurePrintLogo() {
   const filename = settingsStore.settings.logo_filename
@@ -56,8 +183,20 @@ async function ensurePrintLogo() {
   }
 }
 
-async function handlePrintList() {
-  if (filtered.value.length === 0) {
+async function preloadAvatars(list) {
+  const tasks = []
+  for (const fam of list) {
+    if (fam?.avatar_filename && !familiesStore.avatarCache[fam.avatar_filename]) {
+      tasks.push(familiesStore.loadAvatar(fam.avatar_filename))
+    }
+  }
+  if (tasks.length > 0) {
+    await Promise.allSettled(tasks)
+  }
+}
+
+function openPrintModal(defaultScope = null) {
+  if (familiesStore.families.length === 0) {
     Swal.fire({
       icon: 'info',
       title: 'لا توجد بيانات للطباعة',
@@ -67,27 +206,63 @@ async function handlePrintList() {
     })
     return
   }
-  printMode.value = 'list'
+  printRangeFrom.value = serialBounds.value.min
+  printRangeTo.value = serialBounds.value.max
+  if (defaultScope) {
+    printScope.value = defaultScope
+  } else {
+    printScope.value = selectedIds.value.length > 0 ? 'selected' : 'all'
+  }
+  quickSingleFamily.value = null
+  printModalOpen.value = true
+}
+
+async function handleConfirmPrint() {
+  if (printTargetFamilies.value.length === 0) return
+  preparingPrint.value = true
+  try {
+    quickSingleFamily.value = null
+    await ensurePrintLogo()
+    if (printDocType.value !== 'summary') {
+      await preloadAvatars(printTargetFamilies.value)
+    }
+    printModalOpen.value = false
+    applyDynamicPageOrientation(printOrientation.value, printDocType.value === 'forms' ? '10mm' : null)
+    await nextTick()
+    window.print()
+  } finally {
+    preparingPrint.value = false
+  }
+}
+
+async function handlePrintSingle(fam) {
+  quickSingleFamily.value = fam
+  if (seasonsStore.activeSeasonId && basketsStore.basketTypes.length === 0) {
+    await basketsStore.fetchBasketTypes(seasonsStore.activeSeasonId)
+  }
   await ensurePrintLogo()
+  await preloadAvatars([fam])
+  applyDynamicPageOrientation('portrait', '10mm')
   await nextTick()
   window.print()
 }
 
-async function handlePrintSingle(fam) {
-  printFamily.value = fam
-  printMode.value = 'single'
-  await ensurePrintLogo()
-  if (fam.avatar_filename) {
-    printAvatarDataUri.value =
-      familiesStore.avatarCache[fam.avatar_filename] ||
-      (await familiesStore.loadAvatar(fam.avatar_filename)) ||
-      ''
-  } else {
-    printAvatarDataUri.value = ''
-  }
-  await nextTick()
-  window.print()
+function handleAfterPrint() {
+  removeDynamicPageOrientation()
+  quickSingleFamily.value = null
 }
+
+onMounted(() => {
+  if (seasonsStore.activeSeasonId && basketsStore.basketTypes.length === 0) {
+    basketsStore.fetchBasketTypes(seasonsStore.activeSeasonId)
+  }
+  window.addEventListener('afterprint', handleAfterPrint)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('afterprint', handleAfterPrint)
+  removeDynamicPageOrientation()
+})
 
 const STATUS_META = {
   pending: { label: 'قيد الانتظار', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
@@ -105,7 +280,7 @@ function getScore(fam) {
 }
 
 function getTier(fam) {
-  return getPriorityTier(getScore(fam))
+  return getPriorityTier(getScore(fam), priorityTiersStore.activeTiers)
 }
 
 function getFamilyCases(fam) {
@@ -177,18 +352,9 @@ function openEdit(fam) {
   modalOpen.value = true
 }
 
-async function handleToggleStatus(fam) {
-  const nextStatus = fam.distribution_status === 'delivered' ? 'pending' : 'delivered'
-  const res = await familiesStore.bulkUpdateStatus([fam.id], nextStatus)
-  if (!res.ok) {
-    Swal.fire({
-      icon: 'error',
-      title: 'خطأ في تحديث الحالة',
-      text: res.error || 'تعذر تغيير حالة التسليم.',
-      confirmButtonText: 'حسناً',
-      confirmButtonColor: '#e11d48',
-    })
-  }
+function handleOpenDeliverModal(fam) {
+  deliveringFamily.value = fam
+  deliverModalOpen.value = true
 }
 
 async function handleBulkStatus(status) {
@@ -301,6 +467,45 @@ async function handleExportExcel() {
     exporting.value = false
   }
 }
+
+async function handleExportMahfedha() {
+  if (filtered.value.length === 0) {
+    Swal.fire({
+      icon: 'info',
+      title: 'لا توجد بيانات للتصدير',
+      text: 'القائمة الحالية فارغة.',
+      confirmButtonText: 'حسناً',
+      confirmButtonColor: '#047857',
+    })
+    return
+  }
+  exportingMahfedha.value = true
+  try {
+    await exportFamiliesForMahfedha(
+      filtered.value,
+      socialCasesStore.cases,
+      seasonsStore.activeSeason?.name || ''
+    )
+    Swal.fire({
+      toast: true,
+      position: 'top-start',
+      icon: 'success',
+      title: `تم تصدير ${filtered.value.length} أسرة لبرنامج المحفظة`,
+      showConfirmButton: false,
+      timer: 2200,
+    })
+  } catch (err) {
+    Swal.fire({
+      icon: 'error',
+      title: 'تعذر التصدير',
+      text: String(err),
+      confirmButtonText: 'حسناً',
+      confirmButtonColor: '#e11d48',
+    })
+  } finally {
+    exportingMahfedha.value = false
+  }
+}
 </script>
 
 <template>
@@ -353,7 +558,7 @@ async function handleExportExcel() {
             class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-800 focus:border-brand-600 focus:outline-none"
           >
             <option value="all">جميع الفئات</option>
-            <option v-for="tier in PRIORITY_TIERS" :key="tier.code" :value="tier.code">
+            <option v-for="tier in priorityTiersStore.activeTiers" :key="tier.id" :value="tier.id">
               {{ tier.label }}
             </option>
           </select>
@@ -425,11 +630,21 @@ async function handleExportExcel() {
 
           <button
             type="button"
-            @click="handlePrintList"
+            @click="handleExportMahfedha"
+            :disabled="exportingMahfedha"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-teal-300 bg-teal-50 hover:bg-teal-100 disabled:opacity-60 px-3 py-1.5 text-xs font-semibold text-teal-800 transition-colors"
+          >
+            <FileSpreadsheet class="w-3.5 h-3.5" />
+            <span>{{ exportingMahfedha ? 'جارٍ التصدير...' : 'تصدير لبرنامج المحفظة' }}</span>
+          </button>
+
+          <button
+            type="button"
+            @click="openPrintModal()"
             class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 transition-colors"
           >
             <Printer class="w-3.5 h-3.5" />
-            <span>طباعة القائمة</span>
+            <span>خيارات الطباعة</span>
           </button>
 
           <button
@@ -453,6 +668,14 @@ async function handleExportExcel() {
         تم تحديد {{ selectedIds.length }} أسرة
       </span>
       <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          @click="openPrintModal('selected')"
+          class="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 hover:bg-brand-800 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm"
+        >
+          <Printer class="w-3.5 h-3.5" />
+          <span>طباعة المحددين ({{ selectedIds.length }})</span>
+        </button>
         <button
           type="button"
           @click="handleBulkStatus('delivered')"
@@ -594,8 +817,8 @@ async function handleExportExcel() {
                 <div class="flex items-center justify-center gap-1">
                   <button
                     type="button"
-                    @click="handleToggleStatus(fam)"
-                    :title="fam.distribution_status === 'delivered' ? 'إرجاع لقيد الانتظار' : 'تحديد كـ تم التسليم'"
+                    @click="handleOpenDeliverModal(fam)"
+                    :title="fam.distribution_status === 'delivered' ? 'تعديل بيانات التسليم أو إلغاؤه' : 'تسليم قفة رمضان'"
                     :class="[
                       'rounded-lg p-1.5 transition-colors',
                       fam.distribution_status === 'delivered'
@@ -645,32 +868,354 @@ async function handleExportExcel() {
       @saved="handleSaved"
     />
 
+    <DeliverBasketModal
+      :open="deliverModalOpen"
+      :family="deliveringFamily"
+      @close="deliverModalOpen = false"
+    />
+
     <ImportExcelModal
       :open="importModalOpen"
       @close="importModalOpen = false"
     />
+
+    <!-- Print Options Modal -->
+    <div
+      v-if="printModalOpen"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4"
+      @click.self="printModalOpen = false"
+    >
+      <div
+        class="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white shadow-2xl border border-brand-200"
+      >
+        <!-- Header -->
+        <div
+          class="sticky top-0 z-10 flex items-center justify-between gap-3 bg-gradient-to-l from-brand-900 via-brand-800 to-brand-700 px-5 py-3.5 text-white"
+        >
+          <div class="flex items-center gap-2.5">
+            <Printer class="w-5 h-5 text-gold-300" />
+            <div>
+              <h3 class="text-sm font-extrabold">خيارات وتخصيص الطباعة (A4)</h3>
+              <p class="text-[11px] text-brand-100">{{ seasonsStore.activeSeason?.name || 'الموسم النشط' }}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            @click="printModalOpen = false"
+            class="rounded-lg p-1.5 text-white/80 hover:bg-white/15 hover:text-white"
+          >
+            <X class="w-4 h-4" />
+          </button>
+        </div>
+
+        <div class="p-4 sm:p-5 space-y-4">
+          <!-- 1. نوع المطبوع -->
+          <div class="rounded-xl border border-slate-200 p-3.5 space-y-2.5">
+            <h4 class="text-xs font-extrabold text-slate-900 flex items-center gap-2">
+              <span class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-brand-700 text-white text-[10px]">1</span>
+              <span>نوع المطبوع</span>
+            </h4>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <button
+                type="button"
+                @click="printDocType = 'register'"
+                :class="[
+                  'rounded-lg border-2 p-2.5 text-right flex items-center gap-2 text-xs font-bold transition-all',
+                  printDocType === 'register'
+                    ? 'border-brand-600 bg-brand-50 text-brand-900'
+                    : 'border-slate-200 text-slate-700 hover:border-brand-300',
+                ]"
+              >
+                <FileSpreadsheet class="w-4 h-4 shrink-0" />
+                <span>محضر التوزيع</span>
+              </button>
+              <button
+                type="button"
+                @click="printDocType = 'forms'"
+                :class="[
+                  'rounded-lg border-2 p-2.5 text-right flex items-center gap-2 text-xs font-bold transition-all',
+                  printDocType === 'forms'
+                    ? 'border-brand-600 bg-brand-50 text-brand-900'
+                    : 'border-slate-200 text-slate-700 hover:border-brand-300',
+                ]"
+              >
+                <FileText class="w-4 h-4 shrink-0" />
+                <span>استمارة قفة رمضان</span>
+              </button>
+              <button
+                type="button"
+                @click="printDocType = 'summary'"
+                :class="[
+                  'rounded-lg border-2 p-2.5 text-right flex items-center gap-2 text-xs font-bold transition-all',
+                  printDocType === 'summary'
+                    ? 'border-brand-600 bg-brand-50 text-brand-900'
+                    : 'border-slate-200 text-slate-700 hover:border-brand-300',
+                ]"
+              >
+                <BarChart3 class="w-4 h-4 shrink-0" />
+                <span>التقرير الإحصائي</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 2. المستفيدون المشمولون -->
+          <div class="rounded-xl border border-slate-200 p-3.5 space-y-3">
+            <h4 class="text-xs font-extrabold text-slate-900 flex items-center gap-2">
+              <span class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-brand-700 text-white text-[10px]">2</span>
+              <span>المستفيدون المشمولون (النطاق)</span>
+            </h4>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <label
+                :class="[
+                  'cursor-pointer rounded-lg border-2 px-3 py-2 flex items-center justify-between gap-2',
+                  printScope === 'all' ? 'border-brand-600 bg-brand-50' : 'border-slate-200',
+                ]"
+              >
+                <span class="flex items-center gap-2 font-bold">
+                  <input v-model="printScope" type="radio" value="all" class="text-brand-700" />
+                  <Users class="w-3.5 h-3.5 text-brand-700" />
+                  جميع المسجلين بالموسم
+                </span>
+                <span class="font-extrabold text-slate-700">{{ printBaseByDelivery.length }}</span>
+              </label>
+
+              <label
+                :class="[
+                  'cursor-pointer rounded-lg border-2 px-3 py-2 flex items-center justify-between gap-2',
+                  printScope === 'selected' ? 'border-brand-600 bg-brand-50' : 'border-slate-200',
+                ]"
+              >
+                <span class="flex items-center gap-2 font-bold">
+                  <input v-model="printScope" type="radio" value="selected" class="text-brand-700" />
+                  <CheckSquare class="w-3.5 h-3.5 text-brand-700" />
+                  المحددون (Checkbox)
+                </span>
+                <span class="font-extrabold text-gold-800">{{ selectedIds.length }}</span>
+              </label>
+
+              <label
+                :class="[
+                  'cursor-pointer rounded-lg border-2 px-3 py-2 flex items-center gap-2 font-bold',
+                  printScope === 'range' ? 'border-brand-600 bg-brand-50' : 'border-slate-200',
+                ]"
+              >
+                <input v-model="printScope" type="radio" value="range" class="text-brand-700" />
+                <Hash class="w-3.5 h-3.5 text-brand-700" />
+                نطاق أرقام الملفات (serial)
+              </label>
+
+              <label
+                :class="[
+                  'cursor-pointer rounded-lg border-2 px-3 py-2 flex items-center gap-2 font-bold',
+                  printScope === 'priority' ? 'border-brand-600 bg-brand-50' : 'border-slate-200',
+                ]"
+              >
+                <input v-model="printScope" type="radio" value="priority" class="text-brand-700" />
+                <Award class="w-3.5 h-3.5 text-gold-600" />
+                الأكثر استحقاقاً (تنازلياً)
+              </label>
+            </div>
+
+            <div
+              v-if="printScope === 'range'"
+              class="rounded-lg border border-brand-200 bg-brand-50/40 p-2.5 flex flex-wrap items-center gap-2 text-xs"
+            >
+              <span class="font-bold">من الرقم:</span>
+              <input
+                v-model.number="printRangeFrom"
+                type="number"
+                min="1"
+                class="w-20 rounded border border-slate-300 bg-white px-2 py-1 text-center font-bold"
+              />
+              <span class="font-bold">إلى الرقم:</span>
+              <input
+                v-model.number="printRangeTo"
+                type="number"
+                min="1"
+                class="w-20 rounded border border-slate-300 bg-white px-2 py-1 text-center font-bold"
+              />
+            </div>
+
+            <div
+              v-if="printScope === 'priority'"
+              class="rounded-lg border border-gold-200 bg-gold-50/60 p-2.5 flex flex-wrap items-center gap-3 text-xs"
+            >
+              <label class="inline-flex items-center gap-1.5 font-bold cursor-pointer">
+                <input v-model="printPriorityLimitMode" type="radio" value="all" class="text-brand-700" />
+                الكل
+              </label>
+              <label class="inline-flex items-center gap-1.5 font-bold cursor-pointer">
+                <input v-model="printPriorityLimitMode" type="radio" value="custom" class="text-brand-700" />
+                أول N أسرة:
+              </label>
+              <input
+                v-if="printPriorityLimitMode === 'custom'"
+                v-model.number="printPriorityLimit"
+                type="number"
+                min="1"
+                class="w-20 rounded border border-gold-300 bg-white px-2 py-1 text-center font-bold"
+              />
+            </div>
+
+            <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2 text-xs">
+              <span class="inline-flex items-center gap-1 font-bold text-slate-700">
+                <Filter class="w-3.5 h-3.5 text-brand-700" />
+                حالة التسليم:
+              </span>
+              <button
+                type="button"
+                @click="printDeliveryFilter = 'all'"
+                :class="[
+                  'rounded-lg border px-2.5 py-1 font-bold',
+                  printDeliveryFilter === 'all' ? 'border-brand-700 bg-brand-700 text-white' : 'border-slate-200 bg-slate-50',
+                ]"
+              >
+                الكل
+              </button>
+              <button
+                type="button"
+                @click="printDeliveryFilter = 'pending'"
+                :class="[
+                  'rounded-lg border px-2.5 py-1 font-bold',
+                  printDeliveryFilter === 'pending' ? 'border-gold-600 bg-gold-500 text-white' : 'border-gold-200 bg-gold-50 text-gold-900',
+                ]"
+              >
+                قيد الانتظار فقط
+              </button>
+              <button
+                type="button"
+                @click="printDeliveryFilter = 'delivered'"
+                :class="[
+                  'rounded-lg border px-2.5 py-1 font-bold',
+                  printDeliveryFilter === 'delivered' ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-emerald-200 bg-emerald-50 text-emerald-900',
+                ]"
+              >
+                المسلّمون فقط
+              </button>
+            </div>
+          </div>
+
+          <!-- 3. اتجاه الصفحة -->
+          <div class="rounded-xl border border-slate-200 p-3.5 space-y-2.5">
+            <h4 class="text-xs font-extrabold text-slate-900 flex items-center gap-2">
+              <span class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-brand-700 text-white text-[10px]">3</span>
+              <span>اتجاه الصفحة (A4)</span>
+            </h4>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <button
+                type="button"
+                @click="printOrientation = 'landscape'"
+                :class="[
+                  'rounded-lg border-2 p-2.5 flex items-center justify-center gap-2 font-bold',
+                  printOrientation === 'landscape'
+                    ? 'border-brand-600 bg-brand-50 text-brand-900'
+                    : 'border-slate-200 text-slate-700',
+                ]"
+              >
+                <RectangleHorizontal class="w-4 h-4" />
+                <span>أفقي (Landscape)</span>
+              </button>
+              <button
+                type="button"
+                @click="printOrientation = 'portrait'"
+                :class="[
+                  'rounded-lg border-2 p-2.5 flex items-center justify-center gap-2 font-bold',
+                  printOrientation === 'portrait'
+                    ? 'border-brand-600 bg-brand-50 text-brand-900'
+                    : 'border-slate-200 text-slate-700',
+                ]"
+              >
+                <RectangleVertical class="w-4 h-4" />
+                <span>عمودي (Portrait)</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 4. ملخص أمر الطباعة -->
+          <div class="rounded-xl border-2 border-brand-200 bg-brand-50/50 p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="text-xs space-y-0.5">
+              <p class="font-extrabold text-brand-900">
+                إجمالي الأسر المشمولة: <span class="text-base">{{ printTargetFamilies.length }}</span> أسرة
+                ({{ printTargetMembers }} فرداً)
+              </p>
+              <p class="text-[11px] text-slate-600">
+                الاتجاه: <strong>{{ printOrientation === 'landscape' ? 'أفقي' : 'عمودي' }}</strong>
+                <span v-if="printDocType === 'register'"> • يُستثنى المرفوضون تلقائياً</span>
+              </p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                @click="printModalOpen = false"
+                class="rounded-lg border border-slate-300 bg-white hover:bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                @click="handleConfirmPrint"
+                :disabled="printTargetFamilies.length === 0 || preparingPrint"
+                class="inline-flex items-center gap-2 rounded-lg bg-brand-700 hover:bg-brand-800 disabled:bg-slate-300 disabled:text-slate-500 px-4 py-2 text-xs font-extrabold text-white shadow-sm"
+              >
+                <Printer class="w-4 h-4" />
+                <span>{{ preparingPrint ? 'جارٍ التجهيز...' : `بدء الطباعة الآن (${printTargetFamilies.length})` }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   </section>
 
   <!-- Print-only Area -->
   <div id="print-area" class="print-only">
     <FamilyFormPrint
-      v-if="printMode === 'single' && printFamily"
-      :family="printFamily"
+      v-if="quickSingleFamily"
+      :blank="false"
+      :families="[quickSingleFamily]"
       :settings="settingsStore.settings"
       :season-name="seasonsStore.activeSeason?.name || ''"
       :social-cases="socialCasesStore.cases"
-      :avatar-data-uri="printAvatarDataUri"
+      :priority-tiers="priorityTiersStore.activeTiers"
+      :basket-types="basketsStore.basketTypes"
+      :avatar-cache="familiesStore.avatarCache"
       :logo-data-uri="printLogoDataUri"
     />
 
     <DistributionRegisterPrint
-      v-else
-      :families="filtered"
-      title="محضر تسليم قفة رمضان — قائمة مصفّاة"
-      :subtitle="`عدد الأسر المدرجة: ${filtered.length} أسرة`"
+      v-else-if="printDocType === 'register'"
+      :families="printTargetFamilies"
+      title="محضر توزيع قفة رمضان"
+      :subtitle="printRegisterSubtitle"
       :settings="settingsStore.settings"
       :season-name="seasonsStore.activeSeason?.name || ''"
       :social-cases="socialCasesStore.cases"
+      :priority-tiers="priorityTiersStore.activeTiers"
+      :basket-types="basketsStore.basketTypes"
+      :avatar-cache="familiesStore.avatarCache"
+      :logo-data-uri="printLogoDataUri"
+    />
+
+    <FamilyFormPrint
+      v-else-if="printDocType === 'forms'"
+      :blank="false"
+      :families="printTargetFamilies"
+      :settings="settingsStore.settings"
+      :season-name="seasonsStore.activeSeason?.name || ''"
+      :social-cases="socialCasesStore.cases"
+      :priority-tiers="priorityTiersStore.activeTiers"
+      :basket-types="basketsStore.basketTypes"
+      :avatar-cache="familiesStore.avatarCache"
+      :logo-data-uri="printLogoDataUri"
+    />
+
+    <SummaryReportPrint
+      v-else
+      :families="printTargetFamilies"
+      :settings="settingsStore.settings"
+      :season-name="seasonsStore.activeSeason?.name || ''"
+      :social-cases="socialCasesStore.cases"
+      :priority-tiers="priorityTiersStore.activeTiers"
       :logo-data-uri="printLogoDataUri"
     />
   </div>

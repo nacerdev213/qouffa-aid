@@ -1,5 +1,5 @@
 <script setup>
-import { Menu, SearchCheck, UserPlus } from 'lucide-vue-next'
+import { Menu, SearchCheck, UserPlus, PanelRightClose, PanelRightOpen } from 'lucide-vue-next'
 import { useAppStore } from '../stores/appStore'
 
 const appStore = useAppStore()
@@ -13,10 +13,21 @@ const emit = defineEmits(['check-gaps', 'add-family'])
       <button
         type="button"
         @click="appStore.toggleSidebar"
-        class="lg:hidden flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"
+        class="lg:hidden flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors"
         aria-label="فتح القائمة الجانبية"
       >
         <Menu class="w-5 h-5" />
+      </button>
+
+      <button
+        type="button"
+        @click="appStore.toggleSidebarCollapse"
+        class="hidden lg:flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-brand-800 hover:border-slate-300 transition-colors"
+        :title="appStore.isSidebarCollapsed ? 'توسيع القائمة الجانبية' : 'طي القائمة الجانبية'"
+        :aria-label="appStore.isSidebarCollapsed ? 'توسيع القائمة الجانبية' : 'طي القائمة الجانبية'"
+      >
+        <PanelRightOpen v-if="appStore.isSidebarCollapsed" class="w-4.5 h-4.5" />
+        <PanelRightClose v-else class="w-4.5 h-4.5" />
       </button>
 
       <div class="min-w-0">
